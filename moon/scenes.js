@@ -1,19 +1,25 @@
 /* The two 3D worlds: `makeSpace` (sun, Earth, moon) and `makeLand` (a small island under the sky).
    In space: x points away from the sun, y is north, one unit is Earth's radius. */
 {
+/* How much to ask of the graphics chip: 0 on computers, 1 on phones and tablets, 2 after a phone's graphics gave up once. */
+const LITE=self.LITE=Math.max(matchMedia('(pointer:coarse)').matches?1:0,+(()=>{try{return sessionStorage.getItem('moon-lite');}catch{return 0;}})()||0);
 const NOISE=`
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
   mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<5;i++){s+=a*noise(p);p=p*2.03+1.7;a*=.5;}return s;}`;
+float fbm(vec3 p){float a=.5,s=0.;for(int i=0;i<${LITE?3:5};i++){s+=a*noise(p);p=p*2.03+1.7;a*=.5;}return s${LITE?'*1.1':''};}`;
 const VERT=`varying vec2 vUv;varying vec3 vN,vW,vO;
 void main(){vUv=uv;vO=position;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 const shader=(o)=>new THREE.ShaderMaterial(o);
 const u=v=>({value:v});
 const rng=s=>()=>(s=s*16807%2147483647)/2147483647;
 
-function texture(src){return new Promise((ok,no)=>new THREE.TextureLoader().load(src,t=>{t.wrapS=THREE.RepeatWrapping;t.anisotropy=8;ok(t);},undefined,no));}
+function texture(src){return new Promise((ok,no)=>new THREE.TextureLoader().load(src,t=>{
+  /* Smaller maps on phones: the full set takes over 100 MB of graphics memory */
+  const w=LITE>1?1024:2048;
+  if(LITE&&t.image.width>w){const c=document.createElement('canvas');c.width=w;c.height=w/2;c.getContext('2d').drawImage(t.image,0,0,w,w/2);t.image=c;}
+  t.wrapS=THREE.RepeatWrapping;t.anisotropy=LITE?2:8;ok(t);},undefined,no));}
 
 function glow(stops,size){
   const c=document.createElement('canvas');c.width=c.height=256;
@@ -321,7 +327,7 @@ self.makeLand=T=>{
   const moonM=moonMaterial(T),moon=new THREE.Mesh(new THREE.SphereGeometry(.62,96,64),moonM);S.add(moon);
   const shine=glow([[0,'rgba(190,210,255,.55)'],[.3,'rgba(150,180,255,.2)'],[1,'rgba(90,120,255,0)']],4.2);S.add(shine);
 
-  const key=new THREE.DirectionalLight('#fff',0);key.castShadow=true;key.shadow.mapSize.set(2048,2048);key.shadow.bias=-.0006;key.shadow.normalBias=.03;
+  const key=new THREE.DirectionalLight('#fff',0);key.castShadow=true;key.shadow.mapSize.set(LITE?1024:2048,LITE?1024:2048);key.shadow.bias=-.0006;key.shadow.normalBias=.03;
   Object.assign(key.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:.5,far:30});
   const hemi=new THREE.HemisphereLight('#bcd8ff','#5d5a3a',1),blue=new THREE.DirectionalLight('#9db8ff',0);S.add(key,key.target,hemi,blue);
 
