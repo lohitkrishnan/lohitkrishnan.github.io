@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why the moon changes shape</title>
+<meta name="description" content="Fly around the sun, Earth and moon in 3D to see why the moon has phases, why we only see one side, and how eclipses happen.">
+<meta property="og:title" content="Why the moon changes shape">
+<meta property="og:description" content="Fly around the sun, Earth and moon in 3D to see why the moon has phases, why we only see one side, and how eclipses happen.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://lohitkrishnan.com/moon/">
+<meta property="og:site_name" content="Lohit Krishnan">
+<meta property="og:image" content="https://lohitkrishnan.com/img/card-moon.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Why the moon changes shape. A 3D simulation of phases and eclipses.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://lohitkrishnan.com/moon/">
+<meta name="color-scheme" content="dark">
+
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+
+<link rel="preload" href="/fonts/Lora-Variable.woff" as="font" type="font/woff" crossorigin>
+<script data-goatcounter="https://lohitkrishnan.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<style>
+@font-face{font-family:"Lora";src:url("/fonts/Lora-Variable.woff") format("woff");font-weight:400 700;font-display:swap}
+:root{color-scheme:dark;--text:#efeae0;--muted:#aba59a;--rule:#3b3732;--line:#77716a;--accent:orange;--panel:rgba(27,26,24,.9);
+  --serif:"Lora","Iowan Old Style",Charter,Georgia,"Noto Serif",serif}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:#050507;color:var(--text);font:1rem/1.5 var(--serif);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overflow:hidden}
+#app{position:relative;height:100%;overflow:hidden}
+#stage{position:absolute;inset:0;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+#gl{display:block;width:100%;height:100%;cursor:grab}
+#gl.on{cursor:grabbing}
+#fade{position:absolute;inset:0;background:#050507;pointer-events:none;transition:opacity .45s}
+.tag{position:absolute;left:0;top:0;font-size:.95rem;white-space:nowrap;pointer-events:none;text-shadow:0 0 6px #000,0 0 2px #000;will-change:transform}
+.tag b{display:block;font-weight:500;transform:translate(-50%,0)}
+#grip{position:absolute;left:0;top:0;pointer-events:none}
+#grip i{position:absolute;inset:0;border:1.5px solid #fff;border-radius:50%;opacity:.55}
+#grip span{position:absolute;left:50%;top:100%;transform:translate(-50%,.3rem);font-size:.95rem;white-space:nowrap;text-shadow:0 0 6px #000,0 0 2px #000}
+.home{position:absolute;left:1.5rem;top:1.2rem;z-index:3;font-size:.95rem;color:var(--text);text-decoration-color:var(--accent);text-decoration-thickness:1.5px;text-underline-offset:.2em;text-shadow:0 0 8px #000}
+
+#panel{position:absolute;z-index:2;right:1.5rem;top:50%;transform:translateY(-50%);width:24rem;max-height:calc(100% - 2rem);display:flex;flex-direction:column;background:var(--panel);border-radius:.9rem}
+#body{overflow-y:auto;padding:1.2rem 1.4rem .6rem;overscroll-behavior:contain}
+h1,h2{margin:0;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
+h1{font-size:clamp(2.1rem,5.4vw,3.9rem);line-height:1.05;letter-spacing:-.02em}
+h2{font-size:1.55rem;line-height:1.2}
+p{margin:.65rem 0 0}
+.view{display:grid;grid-template-columns:8.5rem minmax(0,1fr);gap:1rem;align-items:center;margin-top:1rem}
+.view canvas{display:block;width:100%;aspect-ratio:1;border-radius:.6rem;background:#000}
+.view h3{margin:0;font-size:1.2rem;font-weight:600;line-height:1.25}
+.view p{margin:.25rem 0 0;font-size:.95rem;line-height:1.4}
+.small{color:var(--muted);font-size:.9rem;line-height:1.35}
+.cap{min-height:4.3em}
+#ch2 .view{grid-template-columns:7rem minmax(0,1fr)}
+.ctl{display:grid;gap:.6rem;margin-top:1rem}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.ctl label{font-size:.95rem;line-height:1.3}
+[data-day]{margin-bottom:-.7rem}
+.two{display:grid;grid-template-columns:1fr 1fr}
+.two button{padding:.3rem .4rem}
+button{font:inherit;font-weight:500;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:.5rem;min-height:44px;padding:.3rem .9rem;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:var(--text)}
+button[aria-pressed=true],.go{background:var(--accent);border-color:var(--accent);color:#24221f}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.play{min-width:8.4rem}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.seg button{border-radius:0;padding:.3rem .5rem}
+.seg button:first-child{border-radius:.5rem 0 0 .5rem}
+.seg button:last-child{border-radius:0 .5rem .5rem 0;margin-left:-1px}
+.moons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.2rem}
+.moons button{padding:0;display:grid;place-items:center;border-color:transparent;background:#0d0d0f}
+.moons button[aria-pressed=true]{background:#0d0d0f;border:2px solid var(--accent)}
+.moons svg{width:26px;height:26px}
+input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;background:transparent;cursor:pointer}
+input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--line)}
+input::-moz-range-track{height:4px;border-radius:2px;background:var(--line)}
+input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-11px;border-radius:50%;background:var(--accent);border:3px solid #1b1a18}
+input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(--accent);border:3px solid #1b1a18}
+.day{margin:0 13px;font-size:.9rem;line-height:1.3}
+.bar{position:relative;height:12px;margin:.15rem 0 .4rem;border-radius:3px;overflow:hidden;background:var(--rule)}
+.bar i{position:absolute;inset-block:0;background:#a29b8f}
+.bar .sun{background:var(--accent)}
+.hours{padding:0 0 .2rem;display:flex;justify-content:space-between;color:var(--muted);font-size:.85rem;line-height:1.2;margin-top:-.4rem}
+.freq h3{margin:.9rem 0 .3rem;font-size:1rem;font-weight:600}
+.split{display:flex;gap:2px;height:22px;border-radius:4px;overflow:hidden}
+.split i{flex-basis:0!important}
+.freq ul{display:flex;gap:2px;list-style:none;margin:.2rem 0 0;padding:0;font-size:.95rem;line-height:1.3}
+.freq li{flex-basis:0!important}
+.wait{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+.wait b{display:block;font-size:1.75rem;line-height:1.15;font-weight:600}
+.wait p{margin-top:.5rem}
+.seen{display:grid;grid-template-columns:auto 1fr;gap:.35rem .9rem;margin:.4rem 0 0;line-height:1.35}
+.seen dt{font-weight:600;white-space:nowrap}
+.seen dd{margin:0}
+#ch6 h3{margin:.9rem 0 0;font-size:1rem;font-weight:600}
+#horizon{position:absolute;inset:auto 0 0;height:15%;pointer-events:none;background:linear-gradient(#0000,#7a3d1a55 55%,#0b0a09 56%)}
+#horizon[hidden]{display:none}
+#horizon span{position:absolute;left:0;right:410px;bottom:.5rem;text-align:center;font-size:.9rem;color:#cfc6b8}
+.ends{display:flex;justify-content:space-between;font-size:.9rem;color:var(--dim,#a79f93)}
+#photos{position:absolute;inset:0;background:#000;z-index:2}
+#photos figure{margin:0;position:absolute;inset:0 410px 0 0;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:4rem 1.5rem 1.5rem;gap:.6rem}
+#photos [hidden],#photos[hidden]{display:none}
+#photos img{min-height:0;max-width:100%;max-height:100%;object-fit:contain;border-radius:.4rem}
+#photos figcaption{font-size:.9rem;color:#cfc6b8;text-align:center}
+details{margin-top:.9rem;font-size:.92rem;color:var(--muted)}
+summary{cursor:pointer;min-height:32px}
+details p{margin:.2rem 0 0}
+nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padding:.55rem 1.4rem .7rem;border-top:1px solid var(--rule)}
+#dots{display:flex}
+#dots button{border:0;min-height:44px;width:clamp(10px,3.4vw,15px);padding:0;background:none;display:grid;place-items:center}
+#dots button::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--line)}
+#dots button[aria-current=true]::before{background:var(--accent);width:12px;height:12px}
+
+/* The opening has no box: just the title over the scene. */
+.intro #panel{right:auto;left:1.5rem;top:auto;bottom:clamp(1.5rem,7vh,4.5rem);transform:none;width:min(34rem,calc(100% - 3rem));background:none}
+.intro #body{padding:0;overflow:visible}
+.intro nav{display:none}
+.intro #ch0 p{font-size:1.15rem;max-width:min(26rem,37vw);text-shadow:0 0 10px #000}
+.intro #ch0 h1{text-shadow:0 0 24px #000}
+#start{margin-top:1.2rem;font-size:1.1rem;min-height:50px;padding:.4rem 1.5rem}
+
+@media(max-width:760px){
+  #app{display:flex;flex-direction:column}
+  #stage{position:relative;inset:auto;flex:1 1 0;min-height:31%}
+  #panel{position:relative;right:auto;top:auto;transform:none;width:100%;max-height:69%;border-radius:0;background:#1b1a18}
+  #body{padding:.9rem 1rem .5rem}
+  nav{padding:.4rem 1rem .6rem}
+  .home{left:1rem;top:.8rem}
+  h2{font-size:1.3rem}
+  #horizon span{right:0;bottom:.15rem;font-size:.8rem}
+  #photos figure{inset:0;padding:2.6rem 1rem .5rem;gap:.3rem}
+  #photos figcaption{font-size:.8rem}
+  .seen{font-size:.95rem}
+  #body p{font-size:.97rem;line-height:1.42}
+  .view,#ch2 .view{grid-template-columns:5.6rem minmax(0,1fr);gap:.8rem;margin-top:.6rem}
+  .view p{font-size:.92rem!important;line-height:1.35!important;margin-top:.1rem}
+  #ch2 h2{font-size:1.2rem}
+  .cap{min-height:4.05em}
+  .ctl{gap:.35rem;margin-top:.6rem}
+  .intro #stage{position:absolute;inset:0}
+  .intro #ch0 p{max-width:none}
+  .intro #panel{position:absolute;left:1rem;bottom:1.8rem;width:calc(100% - 2rem);max-height:none}
+}
+@media(min-width:761px) and (max-width:900px){#photos figure{right:400px;padding-left:.8rem;padding-right:.8rem}}
+@media(max-height:560px) and (min-width:761px){#panel{width:22rem}.view{grid-template-columns:6rem minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<div id="app" class="intro">
+  <div id="stage"><canvas id="gl" role="img" aria-label="3D scene of the sun, Earth and moon"></canvas><div id="tags" aria-hidden="true"></div><div id="grip" aria-hidden="true" hidden><i></i><span>Drag me</span></div><div id="photos" hidden>
+    <figure><img src="photos/solar.jpg" alt="Total solar eclipse: a black disc surrounded by a bright white glow"><figcaption>Dallas, Texas, 8 April 2024. Photo: NASA/Keegan Barber</figcaption></figure>
+    <figure hidden><img src="photos/lunar.jpg" alt="Total lunar eclipse: the full moon turned dark red"><figcaption>New Orleans, 3 March 2026. Photo: NASA/Michael DeMocker</figcaption></figure>
+  </div><div id="horizon" hidden><span>West, after sunset</span></div><div id="fade"></div></div>
+  <a class="home" href="/">Lohit Krishnan</a>
+  <main id="panel">
+    <div id="body">
+      <section id="ch0">
+        <h1>Why the moon changes shape</h1>
+        <p>It doesn’t, really. The moon is a ball of grey rock lit by the sun, and what changes is how much of its bright side we can see.</p>
+        <button id="start" class="go" disabled>Loading the scene…</button>
+      </section>
+
+      <section id="ch1" hidden>
+        <h2>Half the moon is always lit</h2>
+        <p>Sunlight comes from one side, so it always lights one half of the moon. As the moon circles us, we see that half from different angles. The phase is how much of it faces Earth.</p>
+        <div class="view"><canvas class="pip"></canvas><div><p class="small" data-pip></p><h3 data-name></h3><p id="lit1"></p></div></div>
+        <div class="ctl">
+          <div class="row two"><button class="play" id="play1">Pause</button><button data-eye></button></div>
+          <label for="d1" data-day></label><input type="range" id="d1" min="0" max="29.5" step="0.05">
+        </div>
+        <details><summary>About this scene</summary><p>Orange marks the part of the lit half that faces Earth. The moon is closer and larger here than in life. From Earth it is drawn as the northern half of the world sees it. From the south it is the other way up, and near the equator it lies on its side.</p></details>
+      </section>
+
+      <section id="ch2" hidden>
+        <h2>A full moon rises as the sun goes down</h2>
+        <p>A full moon is opposite the sun, so it’s up when the sun isn’t. Every other phase shares some of the day with the sun.</p>
+        <div class="view"><canvas class="pip"></canvas><div><p class="small" data-pip></p><h3 data-name></h3><p class="cap" id="cap2" aria-live="polite"></p></div></div>
+        <div class="ctl">
+          <div class="moons" id="moons" role="group" aria-label="Choose a phase"></div>
+          <div class="row"><button class="play" id="play2">Pause</button><label for="t2" id="time2"></label></div>
+          <div><input type="range" id="t2" min="0" max="24" step="0.05">
+          <div class="hours" aria-hidden="true"><span>6 am</span><span>Noon</span><span>6 pm</span><span>Midnight</span><span>6 am</span></div></div>
+          <div class="day">Sun is up<div class="bar"><i class="sun" style="left:0;width:50%"></i></div><span id="updesc"></span><div class="bar" id="upbar"></div></div>
+        </div>
+        <details><summary>About this scene</summary><p>The person is facing south. Times assume the sun rises at 6 am and sets at 6 pm. Real times shift with the season and where you live. A faint sun or moon is one that’s below the horizon.</p></details>
+      </section>
+
+      <section id="ch3" hidden>
+        <h2>Earth’s shadow isn’t the cause</h2>
+        <p>Earth’s shadow always points away from the sun. A crescent moon is over on the sun’s side, nowhere near it. When the moon does cross the shadow, that’s a lunar eclipse.</p>
+        <div class="view"><canvas class="pip"></canvas><div><p class="small" data-pip></p><h3 data-name></h3><p class="cap" id="cap3" aria-live="polite"></p></div></div>
+        <div class="ctl">
+          <div class="seg" role="group" aria-label="How the orbit lines up"><button data-month="0" aria-pressed="true">Most months</button><button data-month="1" aria-pressed="false">Eclipse month</button></div>
+          <div class="row two"><button class="play" id="play3">Play a month</button><button data-eye></button></div>
+          <label for="d3" data-day></label><input type="range" id="d3" min="0" max="29.5" step="0.02">
+        </div>
+        <details><summary>About this scene</summary><p>The moon’s orbit is tilted by about 5 degrees, drawn much steeper here. Usually that carries a full moon above or below the shadow. About twice a year the tilt lines up and the moon can pass through. Real eclipses last hours, not days. They look longer here because nothing is to scale.</p></details>
+      </section>
+
+      <section id="ch4" hidden>
+        <h2>A solar eclipse is the moon’s shadow</h2>
+        <p>This time the moon gets in the way. A new moon passes between us and the sun, and its shadow lands on Earth. Only people under the small dark centre see the sun fully covered.</p>
+        <div class="view"><canvas class="pip"></canvas><div><p class="small" data-pip></p><h3 data-name></h3><p class="cap" id="cap4" aria-live="polite"></p></div></div>
+        <div class="ctl">
+          <div class="seg" role="group" aria-label="How the orbit lines up"><button data-month="0" aria-pressed="false">Most months</button><button data-month="1" aria-pressed="true">Eclipse month</button></div>
+          <div class="row two"><button class="play" id="play4">Play a month</button><button data-eye></button></div>
+          <label for="d4" data-day></label><input type="range" id="d4" min="0" max="29.5" step="0.01">
+        </div>
+        <p class="small">Never look at the real sun without eclipse glasses.</p>
+        <details><summary>About this scene</summary><p>The sun is about 400 times wider than the moon and about 400 times farther away, so they look nearly the same size in our sky. When the moon is a little farther out it can’t quite cover the sun, and a bright ring is left. Most new moons miss, because the orbit is tilted. Sizes, distances and speeds are not to scale. In life the full cover lasts a few minutes.</p></details>
+      </section>
+
+      <section id="ch5" hidden>
+        <h2>One shadow is small, the other is huge</h2>
+        <div class="seg" style="margin-top:.8rem" role="group" aria-label="Kind of eclipse"><button data-crowd="0" aria-pressed="true">Solar eclipse</button><button data-crowd="1" aria-pressed="false">Lunar eclipse</button></div>
+        <p id="who"></p>
+        <div class="view"><canvas class="pip"></canvas><div><p class="small" data-pip></p><h3 data-name></h3><p class="cap" id="cap5"></p></div></div>
+        <div class="ctl" id="trackctl">
+          <div class="row"><button class="play" id="play5">Pause</button><label for="d5" id="track5"></label></div>
+          <input type="range" id="d5" min="0" max="8" step="1" value="0">
+          <p class="small" id="trackover" style="margin:-.6rem 0 0;min-height:2.7em"></p>
+        </div>
+        <details><summary>About this scene</summary><p>The orange lines are the real paths of all nine total solar eclipses from 2017 to 2030, from NASA’s tables, drawn at their true width. They fall anywhere, from the Arctic to Antarctica. The dark spot is drawn larger than life. The soft shade around it is where part of the sun is covered.</p></details>
+      </section>
+
+      <section id="ch6" hidden>
+        <h2>What they really look like</h2>
+        <div class="seg" style="margin-top:.8rem" role="group" aria-label="Which photo"><button data-photo="0" aria-pressed="true">Solar eclipse</button><button data-photo="1" aria-pressed="false">Lunar eclipse</button></div>
+        <div data-shots>
+          <p>The moon is the black circle. The white glow is the sun’s outer layer, which is normally lost in the glare.</p>
+          <h3>Where a total one was seen, last five years</h3>
+          <dl class="seen"><dt>April 2023</dt><dd>Exmouth in Western Australia, Timor-Leste and Indonesian Papua</dd><dt>April 2024</dt><dd>Mexico, the United States and Canada</dd><dt>August 2026</dt><dd>Greenland, Iceland and Spain</dd></dl>
+          <p class="small">Next: 2 August 2027, across southern Spain, North Africa and Arabia.</p>
+          <details><summary>About this list</summary><p>It covers December 2021 to December 2026. An eclipse over Antarctica on 4 December 2021 just misses it. The 2023 one was a rare hybrid: a ring at the ends of its path and total in between. The 2026 path also touched northern Russia and a corner of Portugal.</p></details>
+        </div>
+        <div data-shots hidden>
+          <p>The moon turns red because the only sunlight reaching it has passed through Earth’s air, which lets red light through best.</p>
+          <h3>Total ones, last five years</h3>
+          <dl class="seen"><dt>May 2022</dt><dd>The Americas, Europe and Africa</dd><dt>Nov 2022</dt><dd>Asia, Australia and the Americas</dd><dt>March 2025</dt><dd>The Americas, western Europe and West Africa</dd><dt>Sept 2025</dt><dd>Europe, Africa, Asia and Australia</dd><dt>March 2026</dt><dd>Asia, Australia and the Americas</dd></dl>
+          <p class="small">Whole continents each time, because everyone on the night side can look up and see it.</p>
+        </div>
+      </section>
+
+      <section id="ch7" hidden>
+        <h2>Both happen about equally often</h2>
+        <p>Each comes around about 24 times in ten years. Fewer than a third are total.</p>
+        <div class="freq">
+          <h3>Solar, in 100 years</h3>
+          <div class="split" aria-hidden="true"><i style="flex:75;background:#ffa500"></i><i style="flex:79;background:#b9742a"></i><i style="flex:84;background:#6d5138"></i></div>
+          <ul><li style="flex:75"><b>75</b> total</li><li style="flex:79"><b>79</b> ring</li><li style="flex:84"><b>84</b> partial</li></ul>
+          <h3>Lunar, in 100 years</h3>
+          <div class="split" aria-hidden="true"><i style="flex:70;background:#d9532c"></i><i style="flex:84;background:#8f4630"></i><i style="flex:88;background:#55403a"></i></div>
+          <ul><li style="flex:70"><b>70</b> total</li><li style="flex:84"><b>84</b> partial</li><li style="flex:88"><b>88</b> faint</li></ul>
+        </div>
+        <p>But stay in one place, and the wait for a total one is very different:</p>
+        <div class="wait"><p><b>373 years</b> for the sun</p><p><b>2½ years</b> for the moon</p></div>
+        <details><summary>Where these numbers come from</summary><p>Long-run averages. Counts are from NASA’s <a href="https://eclipse.gsfc.nasa.gov/SEcat5/SEcatalog.html">solar</a> and <a href="https://eclipse.gsfc.nasa.gov/LEcat5/LEcatalog.html">lunar</a> catalogs, which cover 5,000 years. “Total” solar eclipses include the rare ones that are total along only part of their path. A “faint” lunar eclipse only passes through the pale outer part of Earth’s shadow and is easy to miss. The waits are from a <a href="https://arxiv.org/abs/2602.04797">2026 study</a> and <a href="https://www.timeanddate.com/eclipse/total-lunar-eclipse.html">timeanddate.com</a>.</p></details>
+      </section>
+
+      <section id="ch8" hidden>
+        <h2>Why we only see one side</h2>
+        <div class="seg" style="margin-top:.8rem" role="group" aria-label="Moon’s spin"><button data-free="0" aria-pressed="true">As it is</button><button data-free="1" aria-pressed="false">If it didn’t spin</button></div>
+        <p id="spin8"></p>
+        <div class="view"><canvas class="pip"></canvas><div><p class="small" data-pip></p><h3 data-name></h3><p class="cap" id="cap8"></p></div></div>
+        <div class="ctl"><div class="row"><button class="play" id="play8">Pause</button><span id="both8"></span></div></div>
+        <div class="wait"><p><b>3,680 km/h</b> around Earth</p><p><b id="kmh8">17 km/h</b> spin, at its equator</p></div>
+        <details><summary>Why do they match?</summary><p>Earth’s gravity slowed the moon’s spin long ago, until one turn took exactly one trip. The moon also wobbles a little, so over time we can see about 59% of it. The far side isn’t dark: it gets as much sun as the near side. Here the moon is lit all round, so you can follow its face. Phases take 29½ days because Earth is moving around the sun too.</p></details>
+      </section>
+
+      <section id="ch9" hidden>
+        <h2>Same moon, tipped over</h2>
+        <p>Everyone sees the same face. But people in the south stand the other way up from people in the north, so their moon is turned round.</p>
+        <div class="seg" style="margin-top:.8rem" role="group" aria-label="Place"><button data-lat="52" aria-pressed="true">London</button><button data-lat="19" aria-pressed="false">Mumbai</button><button data-lat="-34" aria-pressed="false">Sydney</button></div>
+        <p id="cap9" style="min-height:3em"></p>
+        <div class="ctl"><label for="d9" id="lat9" class="small"></label><input type="range" id="d9" min="-65" max="65" step="1" value="-52"><div class="ends"><span>North</span><span>Equator</span><span>South</span></div></div>
+        <details><summary>About this scene</summary><p>This is a young crescent low in the west after sunset. The exact tilt also changes through the year, which isn’t shown. When the moon is at its highest, someone in Sydney sees it upside down compared with someone in London.</p></details>
+      </section>
+
+      <section id="ch10" hidden>
+        <h2 id="nameN"></h2>
+        <p id="capN"></p>
+        <div class="ctl"><label for="dn" id="dayN" class="small"></label><input type="range" id="dn" min="-15" max="15" step="1" value="0"></div>
+        <p class="small">Moon maps are from NASA’s Lunar Reconnaissance Orbiter, and Earth is NASA’s Blue Marble and Black Marble.</p>
+      </section>
+
+      <section id="ch11" hidden>
+        <h2>A year around the sun</h2>
+        <p>Earth circles the sun once a year. The moon circles Earth as we go, and runs through all its phases about 12 times.</p>
+        <div class="view"><canvas class="pip"></canvas><div><p class="small" data-pip></p><h3 data-name></h3><p class="cap" id="cap11"></p></div></div>
+        <div class="ctl">
+          <div class="row"><button class="play" id="play11">Pause</button><label for="d11" id="date11"></label></div>
+          <input type="range" id="d11" min="0" max="365" step="0.25" value="0">
+        </div>
+        <details><summary>Why 29½ days, not 27.3?</summary><p>The moon takes 27.3 days to go around Earth. In that time Earth has moved along its own path, so the moon needs about two more days to line up with the sun again. That makes 29½ days from one full moon to the next. The dates and phases here are real, starting today. Sizes and distances are not to scale: the sun is really about 390 times farther away than the moon.</p></details>
+      </section>
+    </div>
+    <nav aria-label="Chapters"><button id="back">Back</button><div id="dots"></div><button id="next" class="go">Next</button></nav>
+  </main>
+</div>
+<script src="three.min.js?v=1" defer></script>
+<script src="maps.js?v=1" defer></script>
+<script src="scenes.js?v=1" defer></script>
+<script src="tracks.js?v=1" defer></script>
+<script src="app.js?v=1" defer></script>
+</body>
+</html>
