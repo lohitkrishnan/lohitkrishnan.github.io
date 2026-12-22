@@ -53,33 +53,51 @@ const LUNAR={size:.32,tilt:1,shadow:1,solar:0,globe:0,lines:0,crowd:1};
 
 const s={e:78,t:9,turn:180,k:0,spin:200,lean:0,orb:0,year:0,day:0,slip:0,flag:0,roll:0,lat:52,track:0,head:0,dim:0,all:false,...LOOK[0]};
 let ch=0,eye=0,play=calm?'':'spin',stopAt=null,glide=null,eclipse=false,sunny=false,lunar=false,free=false,lastE=0,faced=-1,dragged=false,rate=2,time=0,world='space',busy=false;
+const SMALL=192;/* pixels across the small view on phones */
 const stage=$('stage'),gl=$('gl'),fade=$('fade');
 
 const fail=t=>{$('start').hidden=true;const p=document.createElement('p');p.textContent=t;$('ch0').append(p);fade.style.opacity=0;};
+/* A short note of where the 3D last stopped, kept on this device only, to help find the cause */
+const note=(k,x)=>{try{if(x===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(x));}catch{return null;}};
+const began=Date.now();let entered=began,gpu='';
+const trail=()=>{const x=note('moon-stop');return x?`Last stopped at “${x.at}” after ${x.sec} s there, ${x.all} s in all, level ${x.level}. ${x.gpu}`:'';};
+/* If the graphics chip gives up: phones go straight to the lightest version, computers wait for the browser to bring it back.
+   Chrome blocks a site after two of these within two minutes, so never retry more than once by itself. */
+let lost=false,wait=0,back=null;
+const again=()=>{note('moon-lite',2);location.reload();};
+function stopped(ev){
+  ev.preventDefault();if(lost)return;lost=true;gl.style.visibility='hidden';$('lost').hidden=false;
+  note('moon-stop',{at:HASH[ch],sec:Math.round((Date.now()-entered)/1e3),all:Math.round((Date.now()-began)/1e3),level:LITE,gpu});
+  if(LITE<2)wait=setTimeout(again,LITE?600:3000);
+  else{say($('lostText'),'3D keeps stopping on this device. The simple version works without it.');say($('lostWhy'),trail());$('lostFlat').hidden=false;}
+}
 /* No 3D: say what to do, and offer the version that works without it */
 function no3D(why){
-  fail('Your browser isn’t allowing 3D right now. If the page worked before, close the browser fully and open it again.');
+  fail('Your browser isn’t allowing 3D right now. If it worked before, wait two minutes and reload.');
   const row=document.createElement('p'),flat=document.createElement('a'),more=document.createElement('p');
   flat.href='flat.html';flat.textContent='Open the simple version';row.append(flat);
-  more.className='small';more.textContent=why?`Browser’s reason: ${why}`:'';$('ch0').append(row,more);
+  more.className='small';more.textContent=[why&&`Browser’s reason: ${why}.`,trail()].filter(Boolean).join(' ');$('ch0').append(row,more);
 }
 let R3;
 const run=async()=>{
   if(!self.THREE||!self.MAPS||!self.makeSpace)return fail('The 3D files didn’t load. Reload the page to try again.');
   /* Ask for less each time the browser says no, and keep its reason */
-  let why='';const note=ev=>{why=ev.statusMessage||why;};gl.addEventListener('webglcontextcreationerror',note);
-  for(const o of[{antialias:LITE<2,powerPreference:LITE?'default':'high-performance'},{antialias:false,powerPreference:'low-power'}]){
+  let why='';const heard=ev=>{why=ev.statusMessage||why;};gl.addEventListener('webglcontextcreationerror',heard);
+  gl.addEventListener('webglcontextlost',stopped);
+  gl.addEventListener('webglcontextrestored',()=>{if(!back)return;clearTimeout(wait);lost=false;back();$('lost').hidden=true;gl.style.visibility='';});
+  for(const o of[{antialias:!LITE||devicePixelRatio<2,powerPreference:LITE?'default':'high-performance'},{antialias:false,powerPreference:'low-power'}]){
     const context=gl.getContext('webgl2',{alpha:false,depth:true,stencil:false,...o});
     if(context){try{R3=new THREE.WebGLRenderer({canvas:gl,context,...o});break;}catch(e){why=String(e.message||e);}}
   }
-  gl.removeEventListener('webglcontextcreationerror',note);
+  gl.removeEventListener('webglcontextcreationerror',heard);
   if(!R3)return no3D(why);
+  try{const c=R3.getContext(),x=c.getExtension('WEBGL_debug_renderer_info');gpu=String(c.getParameter(x?x.UNMASKED_RENDERER_WEBGL:c.RENDERER));}catch{}
   const maps=await loadMaps();
   start(maps);
 };
 
 function start(maps){
-  R3.shadowMap.enabled=true;R3.shadowMap.type=THREE.PCFSoftShadowMap;R3.setClearColor(0x050507);R3.autoClear=false;
+  R3.shadowMap.enabled=!LITE;R3.shadowMap.type=THREE.PCFSoftShadowMap;R3.setClearColor(0x050507);R3.autoClear=false;
   const space=makeSpace(maps),land=makeLand(maps),sunView=makeSunView();
   const cam=new THREE.PerspectiveCamera(40,1,.05,250),eyeCam=new THREE.PerspectiveCamera(20,1,.05,250),topCam=new THREE.OrthographicCamera(-6.6,6.6,6.6,-6.6,.1,60);
   cam.layers.enable(1);topCam.layers.enable(1);topCam.position.set(0,30,0);topCam.up.set(0,0,-1);topCam.lookAt(0,0,0);
@@ -91,7 +109,7 @@ function start(maps){
   function size(){
     W=stage.clientWidth||1;H=stage.clientHeight||1;dpr=Math.min(devicePixelRatio||1,LITE>1?1:LITE?1.5:wide()?2:1.75)*quality;
     R3.setPixelRatio(dpr);R3.setSize(W,H,false);space.px(dpr);land.px(dpr);
-    all('.pip').forEach(p=>{p.width=p.height=Math.round(150*Math.min(2,devicePixelRatio||1));});
+    all('.pip').forEach(p=>{p.width=p.height=LITE?SMALL:Math.round(150*Math.min(2,devicePixelRatio||1));});
   }
   let quality=1;
   const ro=new ResizeObserver(()=>{size();if(!first){aim(0);draw();}});ro.observe(stage);size();
@@ -129,15 +147,19 @@ function start(maps){
   }
 
   /* ----- Drawing ----- */
+  /* On phones the small view is drawn off screen and read back a few times a second.
+     Copying it from the 3D canvas makes a full-size snapshot every time, which can use up the graphics memory. */
+  const small=LITE?new THREE.WebGLRenderTarget(SMALL,SMALL):null,bytes=LITE?new Uint8Array(SMALL*SMALL*4):null,flip=LITE?new ImageData(SMALL,SMALL):null;
   let pipN=0,pipCh=-1;
   function inset(){
     const el=document.querySelector(`#ch${ch} .pip`);if(!el)return;
     /* Copying it out of the 3D canvas is slow on phones, so do it a few times a second there */
-    if(LITE&&pipCh===ch&&++pipN%3)return;pipCh=ch;
+    if(LITE&&pipCh===ch&&++pipN%(LITE>1?8:4))return;pipCh=ch;
     const n=Math.min(el.width,gl.width,gl.height),u=space.moonM.uniforms,face=u.uFace.value,px=n/dpr;
     const above=ch===2||s.k>.5||sunny;
-    R3.setViewport(0,0,px,px);R3.setScissor(0,0,px,px);R3.setScissorTest(true);
-    R3.setRenderTarget(null);R3.clear();
+    if(small)R3.setRenderTarget(small);
+    else{R3.setRenderTarget(null);R3.setViewport(0,0,px,px);R3.setScissor(0,0,px,px);R3.setScissorTest(true);}
+    R3.clear();
     const amb=u.uAmb.value;
     if(ch===5&&!lunar){sunView.set(0,0,0,time,1,2.5,0,0);R3.render(sunView.scene,sunView.cam);}
     else if(ch===4&&!sunny){sunPicture(1,2.5,0,0);R3.render(sunView.scene,sunView.cam);}
@@ -151,6 +173,12 @@ function start(maps){
       space.earth.visible=space.air.visible=ch!==11;
       R3.render(space.scene,eyeCam);u.uSun.value.set(-1,0,0);space.earth.visible=space.air.visible=true;u.uFace.value=face;}
     u.uAmb.value=amb;u.uFlat.value=s.k>.5?.32:.6;
+    if(small){
+      R3.readRenderTargetPixels(small,0,0,SMALL,SMALL,bytes);R3.setRenderTarget(null);
+      const row=SMALL*4;for(let y=0;y<SMALL;y++)flip.data.set(bytes.subarray((SMALL-1-y)*row,(SMALL-y)*row),y*row);
+      for(let i=3;i<flip.data.length;i+=4)flip.data[i]=255;
+      el.getContext('2d').putImageData(flip,0,0);return;
+    }
     el.getContext('2d').drawImage(gl,0,gl.height-n,n,n,0,0,el.width,el.height);
     R3.setScissorTest(false);R3.setViewport(0,0,W,H);
   }
@@ -351,7 +379,7 @@ function start(maps){
     if(busy)return;busy=true;fade.style.opacity=1;setTimeout(()=>{eye=n;sunny=!!n;fade.style.opacity=0;busy=false;},calm?0:450);
   }
   function enter(n){
-    const old=ch;ch=n;sunny=false;hold();
+    const old=ch;ch=n;entered=Date.now();sunny=false;hold();
     all('#body>section').forEach((x,i)=>x.hidden=i!==n);$('body').scrollTop=0;
     $('app').classList.toggle('intro',n===0);
     say($('next'),n===10?'Restart':'Next');
@@ -460,15 +488,7 @@ function start(maps){
     if(++seen>40&&ms<400){slow=slow*.95+ms*.05;if(slow>(LITE?55:34)&&quality>.55){quality*=.8;slow=16;seen=0;size();}}
     step(dt);aim(dt);if(ch!==6)draw();labels();words();
   }
-  /* If the graphics chip gives up, hide the canvas and let the browser bring it back. If it doesn't, reload this scene in the lightest mode. */
-  let lost=false,wait=0;
-  const again=()=>{try{sessionStorage.setItem('moon-lite',2);}catch{}location.reload();};
-  gl.addEventListener('webglcontextlost',ev=>{
-    ev.preventDefault();lost=true;gl.style.visibility='hidden';$('lost').hidden=false;
-    wait=setTimeout(()=>{if(LITE<2)again();else say($('lostText'),'The 3D view stopped on this device.');},3000);
-  });
-  gl.addEventListener('webglcontextrestored',()=>{clearTimeout(wait);lost=false;last=0;pipCh=-1;quality=Math.min(quality,.7);size();$('lost').hidden=true;gl.style.visibility='';});
-  $('retry').addEventListener('click',again);
+  back=()=>{last=0;quality=Math.min(quality,.7);size();};
   $('start').disabled=false;$('start').textContent='Start';
   space.update({...s,e:s.e*rad,turn:Math.PI,spin:s.spin*rad},0);
   if(calm)Object.assign(c,{yaw:g.yaw,pitch:g.pitch,dist:g.dist});
