@@ -56,7 +56,8 @@ returning visitors don't get a stale copy.
 `moon/` is self-contained and has no build step. `scenes.js` draws the 3D worlds, `app.js` runs the
 scenes, camera and text, `tracks.js` holds NASA's paths for the total solar eclipses from 2017 to
 2030, `maps.js` holds the moon and Earth surface maps, and `three.min.js` is
-[three.js](https://threejs.org) r160.
+[three.js](https://threejs.org) r160. `flat.html` is a shorter 2D version, offered when the
+browser refuses 3D.
 
 The lists of recent eclipses in `moon/index.html` cover December 2021 to December 2026, so they
 need updating as time passes.
