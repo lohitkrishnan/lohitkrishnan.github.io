@@ -56,11 +56,24 @@ let ch=0,eye=0,play=calm?'':'spin',stopAt=null,glide=null,eclipse=false,sunny=fa
 const stage=$('stage'),gl=$('gl'),fade=$('fade');
 
 const fail=t=>{$('start').hidden=true;const p=document.createElement('p');p.textContent=t;$('ch0').append(p);fade.style.opacity=0;};
+/* No 3D: say what to do, and offer the version that works without it */
+function no3D(why){
+  fail('Your browser isn’t allowing 3D right now. If the page worked before, close the browser fully and open it again.');
+  const row=document.createElement('p'),flat=document.createElement('a'),more=document.createElement('p');
+  flat.href='flat.html';flat.textContent='Open the simple version';row.append(flat);
+  more.className='small';more.textContent=why?`Browser’s reason: ${why}`:'';$('ch0').append(row,more);
+}
 let R3;
 const run=async()=>{
   if(!self.THREE||!self.MAPS||!self.makeSpace)return fail('The 3D files didn’t load. Reload the page to try again.');
-  try{R3=new THREE.WebGLRenderer({canvas:gl,antialias:LITE<2,powerPreference:LITE?'default':'high-performance'});}
-  catch{return fail('This needs 3D graphics (WebGL), which is turned off or missing in this browser.');}
+  /* Ask for less each time the browser says no, and keep its reason */
+  let why='';const note=ev=>{why=ev.statusMessage||why;};gl.addEventListener('webglcontextcreationerror',note);
+  for(const o of[{antialias:LITE<2,powerPreference:LITE?'default':'high-performance'},{antialias:false,powerPreference:'low-power'}]){
+    const context=gl.getContext('webgl2',{alpha:false,depth:true,stencil:false,...o});
+    if(context){try{R3=new THREE.WebGLRenderer({canvas:gl,context,...o});break;}catch(e){why=String(e.message||e);}}
+  }
+  gl.removeEventListener('webglcontextcreationerror',note);
+  if(!R3)return no3D(why);
   const maps=await loadMaps();
   start(maps);
 };

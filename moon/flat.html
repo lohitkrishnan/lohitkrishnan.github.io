@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why the moon changes shape: simple version</title>
+<meta name="description" content="Why the moon has phases, without 3D graphics.">
+<link rel="canonical" href="https://lohitkrishnan.com/moon/">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/Lora-Variable.woff" as="font" type="font/woff" crossorigin>
+<script data-goatcounter="https://lohitkrishnan.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<style>
+@font-face{font-family:"Lora";src:url("/fonts/Lora-Variable.woff") format("woff");font-weight:400 700;font-display:swap}
+/* Same palette and type as lohitkrishnan.com/css/site.css */
+:root{color-scheme:light dark;
+  --bg:light-dark(#faf8f3,#1f1e1c);--text:light-dark(#24221f,#e9e5dd);--muted:light-dark(#6f6a62,#a49f96);
+  --rule:light-dark(#e4dfd5,#36332f);--line:light-dark(#b5aea2,#6a665f);--card:light-dark(#f1ede4,#292724);
+  --accent:orange;--lit:#f3ecdc;--unlit:#4d473e;--serif:"Lora","Iowan Old Style",Charter,Georgia,"Noto Serif",serif}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:1.125rem/1.6 var(--serif);-webkit-font-smoothing:antialiased;overflow-x:clip}
+a{color:inherit;text-decoration-color:var(--accent);text-decoration-thickness:1.5px;text-underline-offset:.2em}
+.page{max-width:62rem;margin:0 auto;padding:2rem 1.25rem 4rem}
+.home{font-size:.95rem;color:var(--muted)}
+h1{margin:2rem 0 0;font-weight:600;font-size:clamp(2rem,7vw,3.1rem);line-height:1.1;letter-spacing:-.015em;text-wrap:balance}
+h2{margin:0;font-size:clamp(1.45rem,4.5vw,1.9rem);font-weight:600;line-height:1.2;text-wrap:balance}
+p{margin:.8rem 0 0;max-width:38rem}
+section{margin-top:clamp(3.5rem,8vw,5.5rem)}
+.first{margin-top:2.25rem}
+
+.sim{margin:1.5rem 0 0;border-radius:.9rem;overflow:hidden;background:var(--card)}
+.stage,.side{display:grid}
+.stage{grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)}
+.stage>svg{display:block;width:100%;height:100%;background:#241f19}
+.side{align-content:center;justify-items:center;gap:1rem;padding:1.25rem;text-align:center}
+.eye{display:block;width:100%;max-width:13rem;aspect-ratio:1;border-radius:.7rem;background:#15130f}
+.side h3{margin:0;font-size:1.35rem;font-weight:600;line-height:1.25}
+.side p{margin:.35rem 0 0;font-size:1rem;line-height:1.45}
+.small{color:var(--muted);font-size:.9rem}
+.cap{min-height:4.4em}
+.controls{padding:1rem 1.25rem 1.2rem;border-top:1px solid var(--rule);display:grid;gap:.8rem}
+.row{display:flex;gap:1rem;align-items:center}
+.row label{flex:1;font-size:.95rem}
+.ends{display:flex;justify-content:space-between;color:var(--muted);font-size:.9rem;line-height:1.3}
+.note{margin-top:.7rem;font-size:.9rem;color:var(--muted);max-width:none}
+svg text{font-family:var(--serif);font-size:calc(14px*var(--u,1));fill:#e6dcc8}
+.grab{cursor:grab;touch-action:none}
+.grab:active{cursor:grabbing}
+
+button{font:inherit;font-size:1rem;font-weight:500;color:var(--text);background:transparent;border:1px solid var(--line);border-radius:.5rem;min-height:44px;padding:.3rem 1rem;cursor:pointer;touch-action:manipulation}
+button:hover{border-color:var(--muted)}
+button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#24221f}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.play{min-width:8.6rem}
+.set{display:flex;flex-wrap:wrap;gap:.5rem}
+.moons{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:.3rem}
+.moons button{padding:0;display:grid;place-items:center;background:#241f19;border-color:transparent}
+.moons button[aria-pressed=true]{border:2px solid var(--accent)}
+.moons svg{width:28px;height:28px}
+
+input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:44px;margin:0;background:transparent;cursor:pointer;touch-action:pan-y}
+input::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:var(--line)}
+input::-moz-range-track{height:4px;border-radius:2px;background:var(--line)}
+input::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;margin-top:-12px;border-radius:50%;background:var(--accent);border:3px solid var(--card)}
+input::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--accent);border:3px solid var(--card)}
+
+/* The day strip is inset by half a slider thumb so both line up. */
+.day{position:relative;margin:0 14px;font-size:.9rem;line-height:1.3}
+.bar{position:relative;height:16px;margin:.15rem 0 .55rem;border-radius:4px;overflow:hidden;background:var(--rule)}
+.bar i{position:absolute;inset-block:0;background:light-dark(#8d877c,#8d877c)}
+.bar .sun,.bar .both{background:var(--accent)}
+.hours{position:relative;height:1.4em;margin:0 14px;color:var(--muted);font-size:.9rem}
+.hours span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.hours span:first-child{transform:translateX(-14px)}
+.hours span:last-child{transform:translateX(calc(-100% + 14px))}
+
+.now{display:grid;grid-template-columns:8rem minmax(0,1fr);gap:1.5rem;align-items:center;border-top:1px solid var(--rule);padding-top:2rem}
+.now svg{border-radius:.7rem;background:#15130f}
+
+@media(max-width:680px){
+  .stage{grid-template-columns:minmax(0,1fr)}
+  .side{grid-template-columns:8rem minmax(0,1fr);text-align:left;justify-items:start;align-items:start;padding:1rem;gap:1rem}
+  .side h3{font-size:1.2rem}
+  .side p{font-size:.95rem}
+  .cap{min-height:5.8em}
+  .controls{padding:.8rem 1rem 1rem}
+  .now{grid-template-columns:6.5rem minmax(0,1fr);gap:1rem;align-items:start}
+}
+</style>
+</head>
+<body>
+<div class="page">
+<a class="home" href="/">Lohit Krishnan</a>
+<main>
+<h1>Why the moon changes shape</h1>
+<p>It doesn’t, really. The moon is a ball of grey rock lit by the sun, and what changes is how much of its bright side we can see. Drag it around Earth and watch.</p>
+
+<section class="first">
+  <h2>Half the moon is always lit</h2>
+  <p>Sunlight comes from one direction, so it always falls on one half of the moon. As the moon circles us, that bright half turns toward Earth, then away again. The phase is how much of it is facing us.</p>
+  <div class="sim" id="s1">
+    <div class="stage">
+      <svg id="orbit" viewBox="0 0 640 400" role="img" aria-label="Earth and the moon seen from above, with sunlight coming from the left. Use the slider below to move the moon."></svg>
+      <div class="side">
+        <svg class="eye" id="eye1" viewBox="-100 -100 200 200" role="img" aria-label="The moon as seen from Earth"></svg>
+        <div><p class="small">What you see from Earth</p><h3 id="name1"></h3><p id="lit1"></p></div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="row"><button class="play" id="play1">Play a month</button><label for="d1" id="day1"></label></div>
+      <input type="range" id="d1" min="0" max="29.5" step="0.1" value="4.6">
+    </div>
+  </div>
+  <p class="note">Orange marks the part of the lit half that faces Earth. Sizes and distances are not to scale. The moon is drawn as it looks from the northern half of the world; from the south it is the other way up, and near the equator it lies on its side.</p>
+</section>
+
+<section>
+  <h2>A full moon rises as the sun goes down</h2>
+  <p>A full moon is opposite the sun, so it is up when the sun isn’t. Every other phase is less than opposite, which means it shares part of the day with the sun. That pale moon you sometimes notice in the afternoon is meant to be there.</p>
+  <div class="sim" id="s2">
+    <div class="stage">
+      <svg id="sky" viewBox="0 0 640 400" role="img" aria-label="The sky as seen by someone facing south, with the sun and moon crossing from east to west"></svg>
+      <div class="side">
+        <svg class="eye" id="map" viewBox="-100 -100 200 200" role="img" aria-label="The same moment seen from above: the sun is to the left and a person stands on the turning Earth"></svg>
+        <div><p class="small">The same moment from above</p><h3 id="name2"></h3><p id="cap2" class="cap" aria-live="polite"></p></div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="moons" id="moons" role="group" aria-label="Choose a phase"></div>
+      <div class="row"><button class="play" id="play2">Play a day</button><label for="t2" id="time2"></label></div>
+      <div>
+        <input type="range" id="t2" min="0" max="24" step="0.1" value="9">
+        <div class="hours" aria-hidden="true"><span style="left:0">6 am</span><span style="left:25%">Noon</span><span style="left:50%">6 pm</span><span style="left:75%">Midnight</span><span style="left:100%">6 am</span></div>
+        <div class="day" style="margin-top:.8rem">Sun is up<div class="bar"><i class="sun" style="left:0;width:50%"></i></div>
+        <span id="updesc"></span><div class="bar" id="upbar"></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="note">Times assume the sun rises at 6 am and sets at 6 pm. Real times shift with the season and where you live.</p>
+</section>
+
+<section>
+  <h2>Earth’s shadow isn’t the cause</h2>
+  <p>It’s the most common guess: Earth gets in the way and blocks the light. But Earth’s shadow always points away from the sun, and a crescent moon is over on the sun’s side. Try to get the moon into the shadow.</p>
+  <div class="sim" id="s3">
+    <div class="stage">
+      <svg id="shade" viewBox="0 0 640 380" role="img" aria-label="Earth, its shadow pointing away from the sun, and the moon on a tilted orbit"></svg>
+      <div class="side">
+        <svg class="eye" id="eye3" viewBox="-100 -100 200 200" role="img" aria-label="The moon as seen from Earth"></svg>
+        <div><p class="small">What you see from Earth</p><h3 id="name3"></h3><p id="cap3" class="cap" aria-live="polite"></p></div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="set" role="group" aria-label="How the orbit lines up"><button id="most" aria-pressed="true">Most months</button><button id="ecl" aria-pressed="false">Eclipse month</button></div>
+      <label for="d3" id="day3" style="font-size:.95rem"></label>
+      <input type="range" id="d3" min="0" max="29.5" step="0.05" value="3.7">
+    </div>
+  </div>
+  <p class="note">The moon’s orbit is tilted by about 5 degrees, drawn much steeper here. Usually that carries a full moon above or below the shadow. About twice a year the tilt lines up and the moon can pass through it. That is a lunar eclipse. Real ones last hours, not days; the slider stretches them because nothing here is to scale.</p>
+</section>
+
+<section class="now">
+  <svg id="eyeN" viewBox="-100 -100 200 200" role="img" aria-label="Today’s moon"></svg>
+  <div><h2 id="nameN"></h2><p id="capN"></p></div>
+</section>
+</main>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id), rad=Math.PI/180, MONTH=29.53;
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const mod=(a,n)=>((a%n)+n)%n, clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)), f=n=>n.toFixed(2);
+const mix=(a,b,t)=>'rgb('+a.map((v,i)=>Math.round(v+(b[i]-v)*t)).join()+')';
+
+/* Everywhere below, e is the angle from the sun to the moon as seen from Earth:
+   0 new, 90 first quarter, 180 full, 270 last quarter. */
+const NAMES=['New moon','Waxing crescent','First quarter','Waxing gibbous','Full moon','Waning gibbous','Last quarter','Waning crescent'];
+function phase(e){
+  e=mod(e,360);
+  const q=Math.round(e/90);
+  if(Math.abs(e-q*90)<6.5) return (q%4)*2;
+  return Math.floor(e/90)*2+1;
+}
+const litPct=e=>Math.round((1-Math.cos(e*rad))/2*100);
+
+/* Outline of the lit part of a moon of radius r, northern view: waxing is lit on the right. */
+function litPath(e,r){
+  e=mod(e,360);
+  const s=e<=180?1:0, c=Math.cos(e*rad), t=c>0?1-s:s;
+  return `M0 ${-r}A${r} ${r} 0 0 ${s} 0 ${r}A${f(r*Math.abs(c))} ${r} 0 0 ${t} 0 ${-r}Z`;
+}
+/* The familiar dark patches, for a radius of 70. */
+const FACE='<circle r="70" fill="#f3ecdc"/><g fill="#c9bfab"><ellipse cx="-24" cy="-26" rx="21" ry="17"/><ellipse cx="12" cy="-28" rx="13" ry="11"/><ellipse cx="26" cy="-10" rx="16" ry="12"/><ellipse cx="51" cy="-22" rx="7" ry="9"/><ellipse cx="44" cy="8" rx="10" ry="13"/><ellipse cx="-42" cy="4" rx="17" ry="27"/><ellipse cx="-16" cy="27" rx="17" ry="11"/><ellipse cx="-44" cy="30" rx="7" ry="6"/></g><g fill="#fffaf0"><circle cx="-8" cy="52" r="4"/><circle cx="-23" cy="2" r="3.5"/><circle cx="-46" cy="-14" r="2.5"/></g>';
+let uid=0;
+function moonFace(svg,shadow){
+  const k='face'+uid++;
+  svg.innerHTML=`<defs><clipPath id="${k}"><path/></clipPath><clipPath id="${k}d"><circle r="70"/></clipPath><radialGradient id="${k}g"><stop offset=".86" stop-color="#6b210a" stop-opacity=".9"/><stop offset="1" stop-color="#2a0d05" stop-opacity=".75"/></radialGradient></defs>
+  <circle r="70" fill="#2b2822"/><g clip-path="url(#${k})">${FACE}</g>`+(shadow?`<g clip-path="url(#${k}d)"><circle class="sh" r="187" fill="url(#${k}g)"/></g>`:'');
+  const p=svg.querySelector('clipPath path'), sh=svg.querySelector('.sh');
+  return (e,dx=999,dy=999)=>{p.setAttribute('d',litPath(e,70)); if(sh){sh.setAttribute('cx',f(dx*70));sh.setAttribute('cy',f(dy*70));}};
+}
+/* A ball lit from the left, as it looks from above or from the side. */
+const ball=(r,lit,dark)=>`<circle r="${r}" fill="${dark}"/><path d="M0 ${-r}A${r} ${r} 0 0 0 0 ${r}Z" fill="${lit}"/>`;
+const EARTH=r=>ball(r,'#6fa3c0','#263742');
+
+/* Sunlit space: a glow from the left, rays, and the edge of the sun. */
+function space(id,h){
+  let rays='';
+  for(let y=20-400;y<h+400;y+=40) rays+=`<line x1="0" x2="640" y1="${y}" y2="${y}"/>`;
+  return `<defs><linearGradient id="${id}"><stop stop-color="#7a5517"/><stop offset=".35" stop-color="#46351c"/><stop offset="1" stop-color="#2c251b"/></linearGradient></defs>
+  <rect y="-400" width="640" height="${h+800}" fill="url(#${id})"/><g stroke="orange" stroke-opacity=".2">${rays}</g>
+  <g class="sun"><circle cx="-140" cy="${h/2}" r="190" fill="orange"/></g>`;
+}
+/* Phones crop the empty sides so the orbit stays large; --u keeps labels at reading size. */
+const crops=[];
+function fit(svg,w,h,phone){
+  crops.push(()=>{
+    const cw=svg.clientWidth||640, v=phone&&cw<480?phone:[0,w];
+    svg.setAttribute('viewBox',`${v[0]} 0 ${v[1]} ${h}`);
+    svg.style.setProperty('--u',v[1]/cw);
+    const s=svg.querySelector('.sun'); if(s) s.setAttribute('transform',`translate(${v[0]})`);
+    const l=svg.querySelector('.sunl'); if(l) l.setAttribute('x',v[0]+5);
+  });
+}
+function tween(from,to,ms,step){
+  if(still){step(to);return()=>{};}
+  let id,t0;
+  const go=t=>{t0??=t;const k=clamp((t-t0)/ms),s=k*k*(3-2*k);step(from+(to-from)*s);if(k<1)id=requestAnimationFrame(go);};
+  id=requestAnimationFrame(go);
+  return()=>cancelAnimationFrame(id);
+}
+/* Drag the handle, or click anywhere, to move to the nearest point of an orbit. */
+function drag(svg,handle,point,set,jump){
+  const near=ev=>{
+    const p=new DOMPoint(ev.clientX,ev.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    let best=0,bd=1e9;
+    for(let a=0;a<360;a++){const q=point(a),d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;best=a;}}
+    return best;
+  };
+  let on=false,moved=false;
+  handle.addEventListener('pointerdown',ev=>{on=true;moved=true;handle.setPointerCapture(ev.pointerId);ev.preventDefault();});
+  handle.addEventListener('pointermove',ev=>{if(on)set(near(ev));});
+  for(const n of['pointerup','pointercancel'])handle.addEventListener(n,()=>{on=false;});
+  handle.addEventListener('touchstart',ev=>ev.preventDefault(),{passive:false});
+  svg.addEventListener('click',ev=>{if(moved){moved=false;return;}jump(near(ev));});
+}
+function player(btn,label,tick){
+  let id=0,last;
+  const stop=()=>{cancelAnimationFrame(id);id=0;btn.textContent=label;};
+  const go=t=>{tick(Math.min(60,t-(last??t)));last=t;id=requestAnimationFrame(go);};
+  btn.addEventListener('click',()=>{if(id)return stop();last=undefined;btn.textContent='Pause';id=requestAnimationFrame(go);});
+  return stop;
+}
+const say=(el,t)=>{if(el.textContent!==t)el.textContent=t;};
+const dayText=e=>`Day ${Math.round(mod(e,360)/360*MONTH)} of about 29½`;
+const shortest=(a,b)=>a+mod(b-a+180,360)-180;
+
+/* ---------- 1. Half is always lit ---------- */
+{
+  const svg=$('orbit'),X=325,Y=200,R=148,r=30;
+  const at=e=>[X-R*Math.cos(e*rad),Y+R*Math.sin(e*rad)];
+  let ghosts='';
+  for(let i=0;i<8;i++){const p=at(i*45);ghosts+=`<g class="gh" transform="translate(${f(p[0])} ${f(p[1])})" opacity=".45">${ball(9,'#f3ecdc','#4d473e')}</g>`;}
+  svg.innerHTML=space('sp1',400)+`<circle cx="${X}" cy="${Y}" r="${R}" fill="none" stroke="#e6dcc8" stroke-opacity=".35" stroke-dasharray="3 6"/>
+   ${ghosts}<path id="cone" fill="orange" fill-opacity=".13"/>
+   <g transform="translate(${X} ${Y})">${EARTH(26)}</g><text x="${X}" y="${Y}" dy="3.1em" text-anchor="middle">Earth</text>
+   <text class="sunl" x="8" y="${Y}" dy=".35em" style="fill:#24221f;font-weight:600">Sun</text>
+   <g id="m1" class="grab"><circle r="54" fill="transparent"/><circle r="38" fill="none" stroke="#e6dcc8" stroke-opacity=".5"/>${ball(r,'#f3ecdc','#4d473e')}<path id="slice" fill="orange"/></g>`;
+  fit(svg,640,400,[105,430]);
+  const face=moonFace($('eye1')), gs=[...svg.querySelectorAll('.gh')];
+  let e=0,cancel=()=>{};
+  function set(v,fromSlider){
+    e=mod(v,360);
+    const [x,y]=at(e), m=$('m1');
+    m.setAttribute('transform',`translate(${f(x)} ${f(y)})`);
+    /* Lit half is centred on the sun (180° on screen), the half we see is centred on Earth. */
+    const toEarth=Math.atan2(Y-y,X-x)/rad, d=shortest(180,toEarth)-180;
+    const a0=(180+Math.max(-90,d-90))*rad, a1=(180+Math.min(90,d+90))*rad;
+    const pt=a=>`${f(r*Math.cos(a))} ${f(r*Math.sin(a))}`;
+    $('slice').setAttribute('d',a1-a0>.01?`M0 0L${pt(a0)}A${r} ${r} 0 0 1 ${pt(a1)}Z`:'');
+    const n=(toEarth+90)*rad,c=r*Math.cos(n),s=r*Math.sin(n);
+    $('cone').setAttribute('d',`M${X} ${Y}L${f(x+c)} ${f(y+s)}L${f(x-c)} ${f(y-s)}Z`);
+    gs.forEach((g,i)=>g.style.display=Math.abs(shortest(0,i*45-e))<21?'none':'');
+    face(e);
+    say($('name1'),NAMES[phase(e)]);
+    say($('lit1'),`${litPct(e)}% of the side we see is lit`);
+    say($('day1'),dayText(e));
+    if(!fromSlider)$('d1').value=e/360*29.5;
+    $('d1').setAttribute('aria-valuetext',`${dayText(e)}, ${NAMES[phase(e)]}`);
+  }
+  const stop=player($('play1'),'Play a month',ms=>{cancel();set(e+ms*.036);});
+  $('d1').addEventListener('input',ev=>{cancel();stop();set(ev.target.value/29.5*360,true);});
+  drag(svg,$('m1'),at,v=>{cancel();stop();set(v);},v=>{cancel();stop();cancel=tween(e,shortest(e,v),600,set);});
+  set(56);
+}
+
+/* ---------- 2. When it is up ---------- */
+{
+  const svg=$('sky'),X=320,Y=338,A=262,B=262;
+  let stars='',seed=7;
+  const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  for(let i=0;i<70;i++)stars+=`<circle cx="${f(rnd()*640)}" cy="${f(rnd()*320)}" r="${f(.6+rnd()*1.1)}"/>`;
+  svg.innerHTML=`<defs><linearGradient id="skyg" x2="0" y2="1"><stop id="g0"/><stop id="g1" offset=".85"/></linearGradient></defs>
+   <rect y="-400" width="640" height="402" id="top2"/><rect width="640" height="400" fill="url(#skyg)"/><g id="stars" fill="#fff">${stars}</g>
+   <path d="M${X-A} ${Y}A${A} ${B} 0 0 1 ${X+A} ${Y}" fill="none" stroke="#fff" stroke-opacity=".4" stroke-dasharray="3 7"/>
+   <circle id="sun2" r="24" fill="orange"/>
+   <g id="moon2"><circle id="ring2" r="25" fill="none" stroke="#fff" stroke-dasharray="4 4"/><path id="lit2" fill="#fdf8ec"/></g>
+   <path fill="#2a2a22" d="M0 ${Y+4}Q90 ${Y-14} 190 ${Y+2}T400 ${Y}T640 ${Y-4}V900H0Z"/>
+   <g fill="#1d1d18" transform="translate(${X} ${Y+3})"><path d="M-46 4V-16L-28 -32L-10 -16V4Z"/><circle cx="16" cy="-23" r="5.5"/><path d="M9 6L11 -13Q16 -18 21 -13L23 6Z"/></g><rect x="${X-33}" y="${Y-10}" width="10" height="9" fill="orange"/>
+   <text x="${X-A}" y="${Y}" dy="1.9em" text-anchor="middle">East</text><text x="${X}" y="${Y}" dy="1.9em" text-anchor="middle">South</text><text x="${X+A}" y="${Y}" dy="1.9em" text-anchor="middle">West</text>`;
+  fit(svg,640,400);
+  const map=$('map'),MR=74, at=e=>[-MR*Math.cos(e*rad),MR*Math.sin(e*rad)];
+  map.innerHTML=`<defs><linearGradient id="sp2"><stop stop-color="#7a5517"/><stop offset=".4" stop-color="#46351c"/><stop offset="1" stop-color="#2c251b"/></linearGradient></defs><rect x="-100" y="-100" width="200" height="200" fill="url(#sp2)"/><circle cx="-168" r="80" fill="orange"/>
+   <circle r="${MR}" fill="none" stroke="#e6dcc8" stroke-opacity=".35" stroke-dasharray="2 4"/><line id="look" stroke="#fff" stroke-dasharray="3 4" stroke-opacity=".8"/>
+   ${EARTH(24)}<g id="me"><path d="M-3.5 -23L-2.5 -34H2.5L3.5 -23Z" fill="#fff"/><circle cy="-38" r="4" fill="#fff"/></g>
+   <g id="m2" class="grab"><circle r="28" fill="transparent"/>${ball(11,'#f3ecdc','#4d473e')}</g>`;
+  $('moons').innerHTML=NAMES.map((n,i)=>`<button aria-label="${n}" title="${n}" data-e="${i*45}"><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="10" fill="#4d473e"/>${i?`<path d="${litPath(i*45,10)}" fill="#f3ecdc"/>`:''}</svg></button>`).join('');
+  const NIGHT=[[16,19,31],[34,38,54]],DUSK=[[66,82,118],[236,150,88]],DAY=[[86,146,190],[176,210,226]];
+  const clock=t=>{const m=Math.round(mod(t+6,24)*4)*15,h=Math.floor(m/60)%24,mm=m%60;
+    if(!mm&&h===0)return'midnight';if(!mm&&h===12)return'noon';
+    return`${h%12||12}${mm?':'+String(mm).padStart(2,'0'):''} ${h<12?'am':'pm'}`;};
+  const hourish=t=>clock(Math.round(t));
+  let e=90,t=9,cancel=()=>{};
+  /* t is hours after 6 am. Sun and moon each cross the sky in 12 hours. */
+  function draw(fromSlider){
+    const Hs=(t-6)*15, Hm=Hs-e, sunUp=Math.cos(Hs*rad), up=Math.cos(Hm*rad);
+    const pos=H=>[X+A*Math.sin(H*rad),Y-B*Math.cos(H*rad)];
+    const s=pos(Hs),m=pos(Hm);
+    $('sun2').setAttribute('transform',`translate(${f(s[0])} ${f(s[1])})`);
+    $('moon2').setAttribute('transform',`translate(${f(m[0])} ${f(m[1])}) rotate(${f(Hm)})`);
+    $('lit2').setAttribute('d',litPath(e,25));
+    const ph=phase(e), day=clamp(sunUp/.3), night=clamp(-sunUp/.25);
+    $('ring2').setAttribute('stroke-opacity',ph===0?.9:0);
+    $('lit2').setAttribute('opacity',ph===0?0:f(1-.22*day));
+    for(const i of[0,1])$('g'+i).setAttribute('stop-color',sunUp>0?mix(DUSK[i],DAY[i],day):mix(DUSK[i],NIGHT[i],night));
+    $('top2').setAttribute('fill',$('g0').getAttribute('stop-color'));
+    $('stars').setAttribute('opacity',f(night));
+    const a=at(e),me=$('me'); $('m2').setAttribute('transform',`translate(${f(a[0])} ${f(a[1])})`);
+    me.setAttribute('transform',`rotate(${f(-90-Hs)})`);
+    const isUp=up>.02,isDay=sunUp>.02;
+    const k=(-180-Hs)*rad,L=$('look'); L.style.display=isUp?'':'none';
+    L.setAttribute('x1',f(38*Math.cos(k)));L.setAttribute('y1',f(38*Math.sin(k)));
+    L.setAttribute('x2',f(a[0]*.86));L.setAttribute('y2',f(a[1]*.86));
+    const rise=e/15, shared=rise<=12?12-rise:rise-12;
+    say($('name2'),NAMES[ph]);
+    say($('time2'),`It’s ${clock(t)}`);
+    say($('cap2'),ph===0?(isUp?'It’s up beside the sun, with its dark side facing us, so you can’t see it.':'It has set along with the sun.')
+      :Math.abs(up)<.07?(Math.sin(Hm*rad)<0?(ph===4?'It’s rising in the east just as the sun sets in the west.':'It’s just rising, in the east.'):(ph===4?'It’s setting in the west just as the sun comes up.':'It’s just setting, in the west.'))
+      :!isUp?`It’s below the horizon. It rises around ${hourish(rise)}.`
+      :!isDay?'It’s up, and the sky is dark.'
+      :ph===1||ph===7?'It’s up in daylight, though a thin crescent near the sun is hard to spot.':'It’s up in broad daylight.');
+    const part=(l,w,c='')=>w>.05?`<i class="${c}" style="left:${l/24*100}%;width:${w/24*100}%"></i>`:'';
+    $('upbar').innerHTML=part(rise,Math.min(12,24-rise))+part(0,rise-12)+(rise<=12?part(rise,12-rise,'both'):part(0,rise-12,'both'));
+    const sh=Math.round(shared);
+    say($('updesc'),`Moon is up, ${sh===0?'none of it in daylight':sh===12?'all of it in daylight':`about ${sh} ${sh===1?'hour':'hours'} of it in daylight`}`);
+    document.querySelectorAll('#moons button').forEach((b,i)=>b.setAttribute('aria-pressed',i===ph));
+    if(!fromSlider)$('t2').value=t;
+    $('t2').setAttribute('aria-valuetext',clock(t));
+  }
+  const stop=player($('play2'),'Play a day',ms=>{t=mod(t+ms*.002,24);draw();});
+  $('t2').addEventListener('input',ev=>{stop();t=+ev.target.value;draw(true);});
+  const goTo=v=>{cancel();cancel=tween(e,shortest(e,v),500,x=>{e=mod(x,360);draw();});};
+  $('moons').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b)goTo(+b.dataset.e);});
+  drag(map,$('m2'),at,v=>{cancel();e=v;draw();},goTo);
+  draw();
+}
+
+/* ---------- 3. Not Earth's shadow ---------- */
+{
+  const svg=$('shade'),X=325,Y=190,R=190,TILT=65,rm=12,ru=32,re=40,sinE=.36,cosE=.93;
+  let e=0,turn=180,eclipse=false,cancel=()=>{},cancelT=()=>{};
+  /* 3-D: x away from the sun, y toward the viewer, z up. */
+  const pos=a=>[-R*Math.cos(a*rad),R*Math.sin(a*rad),TILT*Math.cos((a-turn)*rad)];
+  const flat=p=>[X+p[0],Y+p[1]*sinE-p[2]*cosE], at=a=>flat(pos(a));
+  svg.innerHTML=space('sp3',380)+`<defs><linearGradient id="um"><stop stop-color="#050504"/><stop offset=".75" stop-color="#050504"/><stop offset="1" stop-color="#050504" stop-opacity=".25"/></linearGradient></defs>
+   <ellipse cx="${X}" cy="${Y}" rx="${R}" ry="${R*sinE}" fill="#fff" fill-opacity=".05"/>
+   <path d="M${X} ${Y-re}L640 ${Y-26}V${Y+26}L${X} ${Y+re}Z" fill="url(#um)"/>
+   <text x="${X+re+10}" y="${Y}" dy=".35em">Earth’s shadow</text>
+   <path id="ring3" fill="none" stroke="#e6dcc8" stroke-opacity=".5" stroke-dasharray="3 6"/>
+   <g transform="translate(${X} ${Y})">${EARTH(re)}</g>
+   <text class="sunl" x="8" y="${Y}" dy=".35em" style="fill:#24221f;font-weight:600">Sun</text>
+   <line id="stem" stroke="#e6dcc8" stroke-opacity=".55"/>
+   <g id="m3" class="grab"><circle r="42" fill="transparent"/><circle r="21" fill="none" stroke="#e6dcc8" stroke-opacity=".6"/>${ball(rm,'#f3ecdc','#4d473e')}<circle id="red3" r="${rm}" fill="#8a3214"/></g>`;
+  fit(svg,640,380,[95,460]);
+  const face=moonFace($('eye3'),true);
+  function draw(fromSlider){
+    const p=pos(e),q=flat(p);
+    $('m3').setAttribute('transform',`translate(${f(q[0])} ${f(q[1])})`);
+    let d='';for(let a=0;a<360;a+=5){const s=at(a);d+=(a?'L':'M')+f(s[0])+' '+f(s[1]);}
+    $('ring3').setAttribute('d',d+'Z');
+    const st=$('stem');for(const[k,v]of Object.entries({x1:q[0],y1:q[1],x2:q[0],y2:Y+p[1]*sinE}))st.setAttribute(k,f(v));
+    const behind=p[0]>0, off=Math.hypot(p[1],p[2]), into=behind?clamp((ru+rm-off)/(2*rm)):0;
+    $('red3').setAttribute('opacity',f(into));
+    behind?face(e,-p[1]/rm,p[2]/rm):face(e);
+    const ph=phase(e);
+    say($('name3'),into>=1?'Total lunar eclipse':into>0?'Partial lunar eclipse':NAMES[ph]);
+    say($('cap3'),into>=1?'The moon is inside Earth’s shadow. A little light bent through our air turns it copper.'
+      :into>0?'This bite is Earth’s shadow. It crosses in hours, not days.'
+      :ph===4?(eclipse?'Nearly lined up. Keep going to reach the shadow.':'Full, and still no shadow on it. The tilted orbit carries it past. Now try an eclipse month.')
+      :ph===0?(eclipse?'Lined up on the sun’s side. This is when a solar eclipse can happen.':'We’re facing its unlit side. Earth’s shadow is behind us.')
+      :behind?'We’re seeing some of its unlit side. Earth’s shadow isn’t touching it.'
+      :'The moon is on the sun’s side of Earth. The shadow points the other way.');
+    say($('day3'),dayText(e));
+    if(!fromSlider)$('d3').value=e/360*29.5;
+    $('d3').setAttribute('aria-valuetext',`${dayText(e)}, ${$('name3').textContent}`);
+  }
+  const move=v=>{e=mod(v,360);draw();};
+  $('d3').addEventListener('input',ev=>{cancel();e=mod(ev.target.value/29.5*360,360);draw(true);});
+  drag(svg,$('m3'),at,v=>{cancel();move(v);},v=>{cancel();cancel=tween(e,shortest(e,v),600,move);});
+  function month(on){
+    eclipse=on;$('ecl').setAttribute('aria-pressed',on);$('most').setAttribute('aria-pressed',!on);
+    cancelT();cancelT=tween(turn,on?270:180,700,v=>{turn=v;draw();});
+  }
+  $('most').addEventListener('click',()=>month(false));
+  $('ecl').addEventListener('click',()=>month(true));
+  move(45);
+}
+
+/* ---------- Today's moon (main terms from Meeus, good to about a degree) ---------- */
+function elongation(ms){
+  const T=(ms/864e5+2440587.5-2451545)/36525, s=x=>Math.sin(x*rad);
+  const D=297.8502+445267.1114*T,M=357.5291+35999.0503*T,m=134.9634+477198.8675*T;
+  return mod(D+6.289*s(m)-2.1*s(M)+1.274*s(2*D-m)+.658*s(2*D)+.214*s(2*m)+.11*s(D),360);
+}
+{
+  const e=elongation(Date.now()),p=phase(e);
+  moonFace($('eyeN'))(e);
+  $('nameN').textContent='Today: '+NAMES[p].toLowerCase();
+  $('capN').textContent=[
+    'It’s lost in the sun’s glare. Look for a thin crescent in the west after sunset in a day or two.',
+    'Look west after sunset. The bright edge points toward where the sun went down.',
+    'Look for it in the afternoon, already up in daylight, and high up around sunset.',
+    'It comes up in the afternoon, before the sun has set. Look east.',
+    'Watch it rise in the east as the sun sets in the west.',
+    'It rises after dark and is still up the next morning. Look west after sunrise.',
+    'It rises around midnight. Look for it in the morning sky, in daylight.',
+    'Look east before dawn. The bright edge points toward where the sun will come up.'][p];
+}
+const refit=()=>crops.forEach(c=>c());
+refit();
+const ro=new ResizeObserver(refit);
+ro.observe(document.querySelector('.page'));
+}
+</script>
+</body>
+</html>
