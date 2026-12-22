@@ -59,15 +59,15 @@ const stage=$('stage'),gl=$('gl'),fade=$('fade');
 const fail=t=>{$('start').hidden=true;const p=document.createElement('p');p.textContent=t;$('ch0').append(p);fade.style.opacity=0;};
 /* A short note of where the 3D last stopped, kept on this device only, to help find the cause */
 const note=(k,x)=>{try{if(x===undefined)return JSON.parse(localStorage.getItem(k)||'null');localStorage.setItem(k,JSON.stringify(x));}catch{return null;}};
-const began=Date.now();let entered=began,gpu='';
-const trail=()=>{const x=note('moon-stop');return x?`Last stopped at “${x.at}” after ${x.sec} s there, ${x.all} s in all, level ${x.level}. ${x.gpu}`:'';};
+const began=Date.now();let entered=began,gpu='',part='starting';
+const trail=()=>{const x=note('moon-stop');return x?`Last stopped at “${x.at}” after ${x.sec} s there, ${x.all} s in all, level ${x.level}, while ${x.part||'drawing'}. ${x.gpu}`:'';};
 /* If the graphics chip gives up: phones go straight to the lightest version, computers wait for the browser to bring it back.
    Chrome blocks a site after two of these within two minutes, so never retry more than once by itself. */
 let lost=false,wait=0,back=null;
-const again=()=>{note('moon-lite',2);location.reload();};
+const again=()=>{note('moon-lite-2',2);location.reload();};
 function stopped(ev){
   ev.preventDefault();if(lost)return;lost=true;gl.style.visibility='hidden';$('lost').hidden=false;
-  note('moon-stop',{at:HASH[ch],sec:Math.round((Date.now()-entered)/1e3),all:Math.round((Date.now()-began)/1e3),level:LITE,gpu});
+  note('moon-stop',{at:HASH[ch],sec:Math.round((Date.now()-entered)/1e3),all:Math.round((Date.now()-began)/1e3),level:LITE,part,gpu});
   if(LITE<2)wait=setTimeout(again,LITE?600:3000);
   else{say($('lostText'),'3D keeps stopping on this device. The simple version works without it.');say($('lostWhy'),trail());$('lostFlat').hidden=false;}
 }
@@ -93,10 +93,10 @@ const run=async()=>{
   if(!R3)return no3D(why);
   try{const c=R3.getContext(),x=c.getExtension('WEBGL_debug_renderer_info');gpu=String(c.getParameter(x?x.UNMASKED_RENDERER_WEBGL:c.RENDERER));}catch{}
   const maps=await loadMaps();
-  start(maps);
+  await start(maps);
 };
 
-function start(maps){
+async function start(maps){
   R3.shadowMap.enabled=!LITE;R3.shadowMap.type=THREE.PCFSoftShadowMap;R3.setClearColor(0x050507);R3.autoClear=false;
   const space=makeSpace(maps),land=makeLand(maps),sunView=makeSunView();
   const cam=new THREE.PerspectiveCamera(40,1,.05,250),eyeCam=new THREE.PerspectiveCamera(20,1,.05,250),topCam=new THREE.OrthographicCamera(-6.6,6.6,6.6,-6.6,.1,60);
@@ -151,6 +151,21 @@ function start(maps){
      Copying it from the 3D canvas makes a full-size snapshot every time, which can use up the graphics memory. */
   const small=LITE?new THREE.WebGLRenderTarget(SMALL,SMALL):null,bytes=LITE?new Uint8Array(SMALL*SMALL*4):null,flip=LITE?new ImageData(SMALL,SMALL):null;
   let pipN=0,pipCh=-1;
+  /* On phones, load each picture and draw each thing alone and small first. If one stops the graphics, the note says which. */
+  async function rehearse(){
+    const one=new Uint8Array(4),ok=async()=>{R3.readRenderTargetPixels(small,0,0,1,1,one);await new Promise(f=>setTimeout(f));return!lost&&!R3.getContext().isContextLost();};
+    R3.setRenderTarget(small);R3.clear();
+    for(const k in maps){part=`loading the ${k} picture`;R3.initTexture(maps[k]);if(!await ok())return false;}
+    const kids=space.scene.children,seen=kids.map(o=>o.visible);aim(0);
+    for(let i=0;i<kids.length;i++){
+      if(!seen[i])continue;
+      const o=kids[i],name=o===space.moon?'the moon':o===space.earth?'the Earth':o===space.air?'the air':o===space.rays?'the sunlight':o.isPoints?'the stars':o.isGroup?'the sun':`item ${i}`;
+      part=`drawing ${name}`;kids.forEach((x,j)=>x.visible=i===j);
+      R3.setRenderTarget(small);R3.render(space.scene,cam);
+      const fine=await ok();kids.forEach((x,j)=>x.visible=seen[j]);if(!fine)return false;
+    }
+    R3.setRenderTarget(null);part='drawing everything';return true;
+  }
   function inset(){
     const el=document.querySelector(`#ch${ch} .pip`);if(!el)return;
     /* Copying it out of the 3D canvas is slow on phones, so do it a few times a second there */
@@ -492,6 +507,7 @@ function start(maps){
   $('start').disabled=false;$('start').textContent='Start';
   space.update({...s,e:s.e*rad,turn:Math.PI,spin:s.spin*rad},0);
   if(calm)Object.assign(c,{yaw:g.yaw,pitch:g.pitch,dist:g.dist});
+  if(LITE&&!await rehearse())return;
   const hash=HASH.indexOf(location.hash.slice(1));
   if(hash>0){if(hash===2)world='land';enter(hash);Object.assign(c,{yaw:g.yaw,pitch:g.pitch,dist:g.dist});}
   requestAnimationFrame(t=>{frame(t);fade.style.opacity=0;});

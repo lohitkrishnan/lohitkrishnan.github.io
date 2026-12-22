@@ -2,7 +2,7 @@
    In space: x points away from the sun, y is north, one unit is Earth's radius. */
 {
 /* How much to ask of the graphics chip: 0 on computers, 1 on phones and tablets, 2 after a phone's graphics gave up once. */
-const LITE=self.LITE=Math.max(matchMedia('(pointer:coarse)').matches?1:0,+(()=>{try{return localStorage.getItem('moon-lite');}catch{return 0;}})()||0);
+const LITE=self.LITE=Math.max(matchMedia('(pointer:coarse)').matches?1:0,+(()=>{try{return localStorage.getItem('moon-lite-2');}catch{return 0;}})()||0);
 const NOISE=`
 float hash(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float noise(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
@@ -15,17 +15,26 @@ const shader=(o)=>new THREE.ShaderMaterial(o);
 const u=v=>({value:v});
 const rng=s=>()=>(s=s*16807%2147483647)/2147483647;
 
+/* Some phone chips (Mali, in Pixels) lose their graphics when asked to make a picture's smaller copies: https://issues.chromium.org/issues/40279678
+   On phones, make the copies here instead. */
+function copies(t){
+  if(!LITE)return t;
+  let from=t.image,w=from.width,h=from.height;t.mipmaps=[from];
+  while(w>1||h>1){w=Math.max(1,w>>1);h=Math.max(1,h>>1);const c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(from,0,0,w,h);t.mipmaps.push(c);from=c;}
+  t.generateMipmaps=false;return t;
+}
+
 function texture(src){return new Promise((ok,no)=>new THREE.TextureLoader().load(src,t=>{
   /* Smaller maps on phones: the full set takes over 100 MB of graphics memory */
   const w=LITE>1?1024:2048;
   if(LITE&&t.image.width>w){const c=document.createElement('canvas');c.width=w;c.height=w/2;c.getContext('2d').drawImage(t.image,0,0,w,w/2);t.image=c;}
-  t.wrapS=THREE.RepeatWrapping;t.anisotropy=LITE?2:8;ok(t);},undefined,no));}
+  t.wrapS=THREE.RepeatWrapping;t.anisotropy=LITE?1:8;ok(copies(t));},undefined,no));}
 
 function glow(stops,size){
   const c=document.createElement('canvas');c.width=c.height=256;
   const g=c.getContext('2d'),r=g.createRadialGradient(128,128,0,128,128,128);
   stops.forEach(s=>r.addColorStop(s[0],s[1]));g.fillStyle=r;g.fillRect(0,0,256,256);
-  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:copies(new THREE.CanvasTexture(c)),blending:THREE.AdditiveBlending,depthWrite:false,transparent:true}));
   s.scale.setScalar(size);return s;
 }
 
