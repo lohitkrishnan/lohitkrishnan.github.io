@@ -1,15 +1,16 @@
 # lohitkrishnan.com
 
 The source of [lohitkrishnan.com](https://lohitkrishnan.com): Lohit Krishnan's personal site,
-with essays and links to two browser tools. It is a plain static site (HTML, CSS and a little
-JavaScript, no build step) served by GitHub Pages from this repository.
+with essays, a moon simulation and links to two browser tools. It is a plain static site (HTML,
+CSS and JavaScript, no build step) served by GitHub Pages from this repository.
 
 ## What's here
 
 | Path | What it is |
 | --- | --- |
-| `index.html` | The home page: writing and tools |
+| `index.html` | The home page: writing, simulations and tools |
 | `essays/<slug>/index.html` | One folder per essay |
+| `moon/` | [Why the moon changes shape](https://lohitkrishnan.com/moon/), a 3D simulation of phases and eclipses |
 | `audio/<slug>.mp3`, `audio/<slug>.json` | Narration for each essay and its word-by-word timings |
 | `js/listen.js` | The **Listen** button: plays the narration and highlights each word as it is read |
 | `js/songs.js` | Loads a YouTube player only when someone presses play on a song |
@@ -50,6 +51,16 @@ and, if they differ, plays the audio without highlighting. So:
 When changing `site.css` or a script, bump its `?v=` number in the pages that load it so
 returning visitors don't get a stale copy.
 
+## The moon simulation
+
+`moon/` is self-contained and has no build step. `scenes.js` draws the 3D worlds, `app.js` runs the
+scenes, camera and text, `tracks.js` holds NASA's paths for the total solar eclipses from 2017 to
+2030, `maps.js` holds the moon and Earth surface maps, and `three.min.js` is
+[three.js](https://threejs.org) r160.
+
+The lists of recent eclipses in `moon/index.html` cover December 2021 to December 2026, so they
+need updating as time passes.
+
 ## Running locally
 
 ```sh
@@ -69,3 +80,6 @@ The site's **code** (HTML, CSS and JavaScript) is under the [MIT License](LICENS
 The **essays, narration audio and images** are not: they are © 2026 Lohit Krishnan, all rights
 reserved. Please ask before reusing them. The Lora font is under the SIL Open Font License
 (`fonts/Lora-LICENSE.txt`).
+
+In `moon/`, the moon and Earth maps and the eclipse photos are from NASA and are credited on the
+page, and three.js is © its authors under the MIT License.

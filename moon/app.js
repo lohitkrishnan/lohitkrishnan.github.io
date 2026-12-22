@@ -1,0 +1,456 @@
+/* Chapters, camera, controls and text. The 3D worlds are in scenes.js. */
+{
+const $=id=>document.getElementById(id),all=q=>[...document.querySelectorAll(q)],rad=Math.PI/180,MONTH=29.53;
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const mod=(a,n)=>((a%n)+n)%n,clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),near=(a,b)=>a+mod(b-a+180,360)-180;
+const say=(el,t)=>{if(el.textContent!==t)el.textContent=t;};
+
+/* e is the angle from the sun to the moon as seen from Earth, in degrees: 0 new, 90 first quarter, 180 full. */
+const NAMES=['New moon','Waxing crescent','First quarter','Waxing gibbous','Full moon','Waning gibbous','Last quarter','Waning crescent'];
+const phase=e=>{e=mod(e,360);const q=Math.round(e/90);return Math.abs(e-q*90)<6.5?(q%4)*2:Math.floor(e/90)*2+1;};
+const pct=e=>Math.round((1-Math.cos(e*rad))/2*100);
+const dayText=e=>`Day ${Math.round(mod(e,360)/360*MONTH)} of about 29½`;
+/* Main terms from Meeus, good to about a degree. */
+function elongation(ms){
+  const T=(ms/864e5+2440587.5-2451545)/36525,s=x=>Math.sin(x*rad);
+  const D=297.8502+445267.1114*T,M=357.5291+35999.0503*T,m=134.9634+477198.8675*T;
+  return mod(D+6.289*s(m)-2.1*s(M)+1.274*s(2*D-m)+.658*s(2*D)+.214*s(2*m)+.11*s(D),360);
+}
+const clock=t=>{const m=Math.round(mod(t+6,24)*4)*15,h=Math.floor(m/60)%24,q=m%60;
+  if(!q&&h===0)return'midnight';if(!q&&h===12)return'noon';return`${h%12||12}${q?':'+String(q).padStart(2,'0'):''} ${h<12?'am':'pm'}`;};
+
+/* Camera poses: yaw and pitch in degrees around a target. */
+const POSE=[
+  {on:'moon',yaw:-31,pitch:-9,dist:2.6,off:[0,0,0]},
+  {on:'zero',yaw:20,pitch:31,dist:15.5,off:[-1.3,0,0]},
+  {on:'zero',yaw:0,pitch:15,dist:19,off:[0,1.4,0]},
+  {on:'zero',yaw:16,pitch:17,dist:15.5,off:[-.7,.2,0]},
+  {on:'zero',yaw:-56,pitch:24,dist:10.5,off:[-1.7,0,0]},
+  {on:'zero',yaw:-76,pitch:12,dist:4.3,off:[0,0,0]},
+  {on:'zero',yaw:-60,pitch:14,dist:4.6,off:[0,0,0]},
+  {on:'zero',yaw:-60,pitch:14,dist:4.6,off:[0,0,0]},
+  {on:'zero',yaw:12,pitch:46,dist:13.5,off:[0,0,0]},
+  {on:'zero',yaw:0,pitch:20,dist:12,off:[0,0,0]},
+  {on:'zero',yaw:0,pitch:20,dist:12,off:[0,0,0]},
+  {on:'zero',yaw:-40,pitch:42,dist:22,off:[-9,0,0]}];
+/* The order people see the chapters in. */
+const ORDER=[0,1,11,2,8,9,3,4,5,6,7,10],HASH=['start','lit','sky','shadow','sun','paths','photos','often','spin','north-south','today','year'];
+const NIGHTSIDE={on:'zero',yaw:52,pitch:13,dist:7.6,off:[2,.1,0]};
+const LOOK=[ /* how the space scene is dressed in each chapter */
+  {size:.62,tilt:0,face:0,shadow:0,ring:0,ray:0},
+  {size:.62,tilt:0,face:1,shadow:0,ring:1,ray:.75},
+  {size:.62,tilt:0,face:0,shadow:0,ring:1,ray:.6},
+  {size:.32,tilt:1,face:0,shadow:1,ring:1,ray:.8},
+  {size:.32,tilt:1,face:0,shadow:0,ring:1,ray:.7,solar:1},
+  {size:.001,tilt:0,face:0,shadow:0,ring:0,ray:0,solar:1,globe:1,lines:1},
+  {size:.001,tilt:0,face:0,shadow:0,ring:0,ray:0,globe:1,lines:0},
+  {size:.001,tilt:0,face:0,shadow:0,ring:0,ray:0,globe:1,lines:1},
+  {size:.95,tilt:0,face:0,shadow:0,ring:1,ray:0,flag:1},
+  {size:.62,tilt:0,face:0,shadow:0,ring:0,ray:0},
+  {size:.62,tilt:0,face:0,shadow:0,ring:0,ray:0},
+  {size:.45,tilt:0,face:0,shadow:0,ring:1,ray:0,orb:1}].map(l=>({orb:0,flag:0,solar:0,globe:0,lines:0,crowd:0,...l}));
+const LUNAR={size:.32,tilt:1,shadow:1,solar:0,globe:0,lines:0,crowd:1};
+
+const s={e:78,t:9,turn:180,k:0,spin:200,lean:0,orb:0,year:0,day:0,slip:0,flag:0,roll:0,lat:52,track:0,head:0,dim:0,all:false,...LOOK[0]};
+let ch=0,eye=0,play=calm?'':'spin',stopAt=null,glide=null,eclipse=false,sunny=false,lunar=false,free=false,lastE=0,faced=-1,dragged=false,rate=2,time=0,world='space',busy=false;
+const stage=$('stage'),gl=$('gl'),fade=$('fade');
+
+const fail=t=>{$('start').hidden=true;const p=document.createElement('p');p.textContent=t;$('ch0').append(p);fade.style.opacity=0;};
+let R3;
+const run=async()=>{
+  if(!self.THREE||!self.MAPS||!self.makeSpace)return fail('The 3D files didn’t load. Reload the page to try again.');
+  try{R3=new THREE.WebGLRenderer({canvas:gl,antialias:true,powerPreference:'high-performance'});}
+  catch{return fail('This needs 3D graphics (WebGL), which is turned off or missing in this browser.');}
+  const maps=await loadMaps();
+  start(maps);
+};
+
+function start(maps){
+  R3.shadowMap.enabled=true;R3.shadowMap.type=THREE.PCFSoftShadowMap;R3.setClearColor(0x050507);R3.autoClear=false;
+  const space=makeSpace(maps),land=makeLand(maps),sunView=makeSunView();
+  const cam=new THREE.PerspectiveCamera(40,1,.05,250),eyeCam=new THREE.PerspectiveCamera(20,1,.05,250),topCam=new THREE.OrthographicCamera(-6.6,6.6,6.6,-6.6,.1,60);
+  cam.layers.enable(1);topCam.layers.enable(1);topCam.position.set(0,30,0);topCam.up.set(0,0,-1);topCam.lookAt(0,0,0);
+  const g={...POSE[0],off:[...POSE[0].off]},c={yaw:g.yaw-35,pitch:g.pitch+8,dist:4.2,x:0,y:0,z:0};
+  let W=1,H=1,dpr=1,shift=[0,0],first=true;
+  const v=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),q=new THREE.Vector3();
+
+  const wide=()=>innerWidth>760;
+  function size(){
+    W=stage.clientWidth||1;H=stage.clientHeight||1;dpr=Math.min(devicePixelRatio||1,wide()?2:1.75)*quality;
+    R3.setPixelRatio(dpr);R3.setSize(W,H,false);space.px(dpr);land.px(dpr);
+    all('.pip').forEach(p=>{p.width=p.height=Math.round(150*Math.min(2,devicePixelRatio||1));});
+  }
+  let quality=1;
+  const ro=new ResizeObserver(()=>{size();if(!first){aim(0);draw();}});ro.observe(stage);size();
+
+  /* ----- Camera ----- */
+  function aim(dt){
+    const f=first?1:1-Math.exp(-dt*rate);
+    const t=g.on==='moon'?space.moon.position:v.set(0,0,0);
+    a.set(t.x+g.off[0],t.y+g.off[1],t.z+g.off[2]);
+    if(first){Object.assign(c,{x:a.x,y:a.y,z:a.z});first=false;}
+    for(const k of['yaw','pitch','dist'])c[k]+=(g[k]-c[k])*f;
+    c.x+=(a.x-c.x)*f;c.y+=(a.y-c.y)*f;c.z+=(a.z-c.z)*f;
+    const asp=W/H,room=ch===0?(wide()?1:1.5):Math.max(1,(wide()&&world==='space'?1.42:1.16)/Math.max(.3,wide()?(W-410)/H:asp)),d=c.dist*room;
+    const y=(c.yaw-s.year)*rad,p=c.pitch*rad;
+    cam.position.set(c.x+d*Math.sin(y)*Math.cos(p),c.y+d*Math.sin(p),c.z+d*Math.cos(y)*Math.cos(p));
+    a.set(c.x,c.y,c.z);let fov=40;
+    if(world==='space'&&s.k>.001){ /* fly down to Earth and look up at the moon */
+      const m=space.moon.position,k=s.k*s.k*(3-2*s.k);b.copy(m).normalize().multiplyScalar(1.25);
+      cam.position.lerp(b,k);
+      if(k<.98&&cam.position.length()<1.35&&k>.02)cam.position.setLength(1.35);
+      a.lerp(m,k);const need=2*Math.asin(s.size/(m.length()-1.25))/rad*2.1,tight=Math.min(1,(wide()?W-410:W)/H);
+      fov+=(2*Math.atan(Math.tan(need*rad/2)/tight)/rad-fov)*k;
+    }
+    cam.lookAt(a);if(s.roll)cam.rotateZ(s.roll*rad*clamp(s.k));cam.fov=fov;cam.aspect=asp;
+    /* Slide the picture clear of the text. */
+    const want=ch===0?(wide()?[-(W<1100?.23:.17)*W,0]:[-.12*W,.17*H]):wide()?[205,0]:[0,0];
+    shift=shift.map((x,i)=>x+(want[i]-x)*f);
+    cam.setViewOffset(W,H,shift[0],shift[1],W,H);
+    cam.updateMatrixWorld();
+  }
+  function fromEarth(){
+    /* Always look from the same distance, so thin crescents aren't hidden when the orbit is drawn small */
+    const m=space.moon.position,far=ch===11?3.75:m.length()-1.25;eyeCam.position.copy(m).normalize().multiplyScalar(m.length()-far);
+    eyeCam.fov=2*Math.asin(s.size/far)/rad*1.3;eyeCam.lookAt(m);eyeCam.updateProjectionMatrix();
+  }
+
+  /* ----- Drawing ----- */
+  function inset(){
+    const el=document.querySelector(`#ch${ch} .pip`);if(!el)return;
+    const n=Math.min(el.width,gl.width,gl.height),u=space.moonM.uniforms,face=u.uFace.value,px=n/dpr;
+    const above=ch===2||s.k>.5||sunny;
+    R3.setViewport(0,0,px,px);R3.setScissor(0,0,px,px);R3.setScissorTest(true);
+    R3.setRenderTarget(null);R3.clear();
+    const amb=u.uAmb.value;
+    if(ch===5&&!lunar){sunView.set(0,0,0,time,1,2.5,0,0);R3.render(sunView.scene,sunView.cam);}
+    else if(ch===4&&!sunny){sunPicture(1,2.5,0,0);R3.render(sunView.scene,sunView.cam);}
+    else if(above){/* bigger bodies and no sunbeams, so it reads at this size */
+      space.rays.visible=false;u.uAmb.value=.3;space.moon.scale.setScalar(1);space.earth.scale.setScalar(1.35);space.air.scale.setScalar(1.35);
+      R3.render(space.scene,topCam);
+      space.rays.visible=s.ray*(1-s.k)>.01;space.moon.scale.setScalar(s.size);space.earth.scale.setScalar(1);space.air.scale.setScalar(1);
+    }else{u.uFace.value=0;u.uAmb.value=.03;u.uFlat.value=.32;fromEarth();
+      /* In the spin scene, light the side we see, so only the face changes */
+      if(ch===8)u.uSun.value.copy(space.moon.position).normalize().negate();
+      space.earth.visible=space.air.visible=ch!==11;
+      R3.render(space.scene,eyeCam);u.uSun.value.set(-1,0,0);space.earth.visible=space.air.visible=true;u.uFace.value=face;}
+    u.uAmb.value=amb;u.uFlat.value=s.k>.5?.32:.6;
+    el.getContext('2d').drawImage(gl,0,gl.height-n,n,n,0,0,el.width,el.height);
+    R3.setScissorTest(false);R3.setViewport(0,0,W,H);
+  }
+  /* Where the moon sits against the sun for someone at the point of Earth nearest the sun, in sun radii */
+  const cross=()=>{const p=space.moon.position;return p.x<0?[-p.z/.3,p.y/.3]:[99,99];};
+  function sunPicture(asp,half,cx,cy){const[x,y]=cross();sunView.set(x,y,sunView.visible(x,y),time,asp,half,cx,cy);}
+  function draw(){
+    const Hs=(s.t-6)*15*rad;
+    space.pin.visible=ch===2;
+    const u=space.moonM.uniforms;
+    u.uFace.value=s.face*(1-clamp(s.k*2));u.uAmb.value=ch===8?.42:ch===9?.32:s.k>.5||ch===0||ch===10?.018:.075;
+    space.update({...s,e:s.e*rad,turn:s.turn*rad,spin:ch===2?Hs+Math.PI:s.spin*rad,lean:s.lean*rad,slip:s.slip*rad,year:s.year*rad,ring:s.ring*(1-s.k),ray:s.ray*(1-s.k),shadow:s.shadow},time);
+    inset();
+    if(s.k>.5){cam.layers.disable(1);}else cam.layers.enable(1);
+    R3.clear();
+    if(world==='land'){land.update(Hs,Hs-s.e*rad,s.e*rad,time,cam);R3.render(land.scene,cam);}
+    else if(sunny){const half=wide()?2.9:Math.max(2.3,1.9*H/W);sunPicture(W/H,half,2*half/H*shift[0],0);R3.render(sunView.scene,sunView.cam);}
+    else R3.render(space.scene,cam);
+  }
+
+  /* ----- Labels ----- */
+  const tag=n=>{const d=document.createElement('div');d.className='tag';d.innerHTML=`<b></b>`;d.firstChild.textContent=n;$('tags').append(d);return d;};
+  const tags={sun:tag('Sun'),earth:tag('Earth'),shadow:tag('Earth’s shadow'),east:tag('East'),south:tag('South'),moonsh:tag('Moon’s shadow'),night:tag('All of this half sees it'),west:tag('West'),lsun:tag('Sun'),lmoon:tag('Moon')};
+  function put(el,x,y,z,dy,show,clampX){
+    if(show){q.set(x,y,z).project(cam);if(q.z>1)show=false;}
+    el.style.display=show?'':'none';if(!show)return;
+    let px=(q.x+1)/2*W,py=(1-q.y)/2*H+dy;const max=wide()?W-440:W-30;
+    if(clampX){px=Math.max(34,px);if(px>max)show=false;}else if(px<20||px>max+10||py<50||py>H-24)show=false;
+    el.style.display=show?'':'none';el.style.transform=`translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;
+  }
+  const reach=(p,r)=>{const d=cam.position.distanceTo(p);return r/d/Math.tan(cam.fov*rad/2)*H/2;};
+  function labels(){
+    const sp=world==='space'&&(ch===1||ch===3||ch===4)&&s.k<.3&&!sunny,ld=world==='land';
+    put(tags.sun,-9,0,0,reach(v.set(-9,0,0),1.8)+4,sp,true);
+    put(tags.earth,0,0,0,reach(v.set(0,0,0),1)+6,sp);
+    put(tags.shadow,3.2,-.9,0,12,sp&&ch===3);
+    put(tags.night,0,1.12,0,-22,world==='space'&&ch===5&&lunar&&s.crowd>.8);
+    if(world==='space'&&ch===8&&s.flag>.8)put(tags.earth,0,-1.05,0,8,true);
+    if(world==='space'&&ch===11&&s.orb>.8){put(tags.earth,0,0,0,reach(v.set(0,0,0),1)+5,true);put(tags.sun,-9,0,0,reach(v.set(-9,0,0),1.8)+4,true,true);}
+    const mp=space.moon.position;put(tags.moonsh,(mp.x-1)/2,mp.y*.98,mp.z,-34,sp&&ch===4&&mp.x<-4.3);
+    put(tags.east,-5.6,0,0,4,ld);put(tags.south,0,0,-6.1,-26,ld);put(tags.west,5.6,0,0,4,ld);
+    const S=land.sun.position,M=land.moon.position;
+    put(tags.lsun,S.x,S.y,S.z,reach(S,.52)+6,ld&&S.y>.9);put(tags.lmoon,M.x,M.y,M.z,reach(M,.62)+6,ld&&M.y>.9);
+    const gr=$('grip');gr.hidden=!sp;
+    if(sp){const m=space.moon.position,r=Math.max(20,reach(m,s.size)*1.3);q.copy(m).project(cam);
+      gr.style.width=gr.style.height=2*r+'px';gr.style.transform=`translate(${((q.x+1)/2*W-r).toFixed(1)}px,${((1-q.y)/2*H-r).toFixed(1)}px)`;gr.lastElementChild.hidden=dragged;}
+  }
+
+  /* ----- Words ----- */
+  function eclipsed(){
+    const p=space.moon.position;if(p.x<0)return 0;
+    const ru=1-.03*p.x;return clamp((ru+s.size-Math.hypot(p.y,p.z))/(2*s.size));
+  }
+  const slide=(el,val,txt)=>{if(document.activeElement!==el||!el.matches(':active'))el.value=val;el.setAttribute('aria-valuetext',txt);};
+  function words(){
+    if(!ch)return;
+    const e=mod(s.e,360),ph=phase(e),sec=$('ch'+ch);
+    const into=ch===3?eclipsed():0,name=into>=.995?'Total lunar eclipse':into>.02?'Partial lunar eclipse':NAMES[ph];
+    const left=ch===4?sunView.visible(...cross()):1;
+    const h=sec.querySelector('[data-name]');if(h)say(h,left<=.002?'Total solar eclipse':left<.985?'Partial solar eclipse':name);
+    const d=sec.querySelector('[data-day]');if(d)say(d,dayText(e));
+    const p=sec.querySelector('[data-pip]');if(p)say(p,ch===2?'Seen from above':ch===5?(lunar?'What they all see':'What people on the line see'):eye?'Where the moon is':'What you see from Earth');
+    const y=sec.querySelector('[data-eye]');if(y)say(y,eye?'Back to space':'Stand on Earth');
+    if(ch===1){say($('lit1'),`${pct(e)}% of the side we see is lit`);slide($('d1'),e/360*29.5,`${dayText(e)}, ${name}`);}
+    if(ch===3){
+      const side=space.moon.position.x>0;
+      say($('cap3'),into>=.995?'The moon is inside Earth’s shadow. A little light bent through our air turns it copper.'
+        :into>.02?'This curved bite is Earth’s shadow. In life it crosses in hours.'
+        :ph===4?(eclipse?'Nearly lined up. Keep going to reach the shadow.':'Full, and no shadow on it. The tilted orbit carries it past.')
+        :ph===0?(eclipse?'Lined up on the sun’s side. This is when a solar eclipse can happen.':'We’re facing its unlit side. Earth’s shadow is behind us.')
+        :side?'We see some of its unlit side. Earth’s shadow isn’t touching it.':'The moon is on the sun’s side. Earth’s shadow points the other way.');
+      slide($('d3'),e/360*29.5,`${dayText(e)}, ${name}`);
+    }
+    if(ch===5){
+      const t=space.tracks[s.track];
+      say(sec.querySelector('[data-name]'),lunar?'Total lunar eclipse':'Total solar eclipse');
+      say($('who'),lunar?'Earth’s shadow covers the whole moon. Everyone on the night side of Earth sees it at the same time, if the sky is clear.'
+        :'The dark spot draws a thin line across Earth, usually 100 to 250 km wide. Only people on that line see the sun fully covered.');
+      say($('cap5'),lunar?'It’s dark for up to an hour and three quarters.':'It lasts a few minutes at most in any one place.');
+      say($('track5'),t.date);say($('trackover'),`Crosses ${t.over}`);
+      $('trackctl').hidden=lunar;slide($('d5'),s.track,`${t.date}, ${t.over}`);
+      all('[data-crowd]').forEach(x=>x.setAttribute('aria-pressed',!!+x.dataset.crowd===lunar));
+      say($('play5'),play==='track'?'Pause':'Play');
+    }
+    if(ch===11){
+      const d=new Date(T0+s.day*864e5),full=turns(s.day);
+      say($('date11'),d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}));
+      slide($('d11'),s.day,`${$('date11').textContent}, ${name}`);
+      say($('cap11'),`${pct(e)}% lit. ${full===0?'No full moons yet':full===1?'1 full moon so far':full+' full moons so far'}.`);
+    }
+    if(ch===8){
+      const c=Math.cos(s.slip*rad);
+      all('[data-free]').forEach(x=>x.setAttribute('aria-pressed',!!+x.dataset.free===free));
+      say(sec.querySelector('[data-name]'),c>.9?'The near side':c>-.5?'Partly the far side':'The far side');
+      say($('cap8'),free?'With no spin, every side would come round.':'Same face, all the way round.');
+      say($('play8'),play?'Pause':'Play');
+      say($('both8'),free?'27.3 days for each trip':'27.3 days for both');say($('kmh8'),free?'0 km/h':'17 km/h');
+      say($('spin8'),free?'Imagine the moon never turned. The orange marker keeps pointing the same way, and over a month we’d see every side.'
+        :'The moon does spin. It turns once in the same time it takes to go around us, so the orange marker always points at Earth.');
+    }
+    if(ch===9){
+      const l=Math.round(s.lat),n=Math.abs(l);
+      say($('lat9'),n<1?'On the equator':`${n}° ${l>0?'north':'south'} of the equator`);
+      slide($('d9'),-s.lat,$('lat9').textContent);
+      say($('cap9'),l>35?'The crescent stands up, with its bright edge to the lower right.':l>-20?'The crescent lies on its back, like a smile.':'It has tipped the other way, with its bright edge to the lower left.');
+      all('[data-lat]').forEach(x=>x.setAttribute('aria-pressed',Math.abs(x.dataset.lat-s.lat)<1));
+    }
+    if(ch===4){
+      say($('cap4'),left<=.002?'The moon covers the sun. The pale glow around it is the corona, the sun’s outer air.'
+        :left<.985?`The moon hides ${Math.max(1,Math.round((1-left)*100))}% of the sun for someone in the middle of its path.`
+        :ph===0?(eclipse?'Nearly lined up. Keep going to cross the sun.':'New moon, but its shadow misses Earth. The tilted orbit carries it past.')
+        :ph===4?'A full moon is on the far side of Earth, so it can’t block the sun.'
+        :'The moon isn’t between us and the sun, so nothing is blocked.');
+      slide($('d4'),e/360*29.5,`${dayText(e)}, ${$('ch4').querySelector('[data-name]').textContent}`);
+    }
+    if(ch===2){
+      const Hs=(s.t-6)*15,Hm=Hs-e,sun=Math.cos(Hs*rad),up=Math.cos(Hm*rad),rise=e/15,full=ph===4;
+      say($('time2'),`It’s ${clock(s.t)}`);
+      say($('cap2'),ph===0?(up>.02?'It’s up beside the sun, but its unlit side faces us, so you can’t see it.':'It has set along with the sun.')
+        :Math.abs(up)<.07?(Math.sin(Hm*rad)<0?(full?'It’s rising in the east just as the sun sets in the west.':'It’s just rising, in the east.'):(full?'It’s setting in the west just as the sun comes up.':'It’s just setting, in the west.'))
+        :up<0?`It’s below the horizon. It rises around ${clock(Math.round(rise))}.`
+        :sun<.02?'It’s up, and the sky is dark.'
+        :ph===1||ph===7?'It’s up in daylight, though a thin crescent near the sun is hard to spot.':'It’s up in broad daylight.');
+      const sh=Math.round(rise<=12?12-rise:rise-12);
+      const line=`Moon is up, ${sh===0?'none of it in daylight':sh===12?'all of it in daylight':`about ${sh} ${sh===1?'hour':'hours'} of it in daylight`}`;
+      const bar=(l,w,k='')=>w>.05?`<i class="${k}" style="left:${(l/.24).toFixed(1)}%;width:${(w/.24).toFixed(1)}%"></i>`:'';
+      const html=bar(rise,Math.min(12,24-rise))+bar(0,rise-12)+(rise<=12?bar(rise,12-rise,'sun'):bar(0,rise-12,'sun'));
+      say($('updesc'),line);if($('upbar').dataset.h!==html){$('upbar').innerHTML=html;$('upbar').dataset.h=html;}
+      all('#moons button').forEach((x,i)=>x.setAttribute('aria-pressed',i===ph));
+      slide($('t2'),s.t,clock(s.t));
+    }
+    all('.play').forEach(x=>x.id!=='play5'&&x.id!=='play8'&&say(x,play&&play!=='spin'?'Pause':x.id==='play2'?'Play a day':(ch===11?'Play the year':'Play a month')));
+  }
+  const TIPS=['Lost in the sun’s glare. Look for a thin crescent in the west after sunset in a day or two.',
+    'Look west after sunset. The bright edge points toward where the sun went down.',
+    'Look for it in the afternoon, already up in daylight, and high up around sunset.',
+    'It comes up in the afternoon, before the sun has set. Look east.',
+    'Watch it rise in the east as the sun sets in the west.',
+    'It rises after dark and is still up the next morning. Look west after sunrise.',
+    'It rises around midnight. Look for it in the morning sky, in daylight.',
+    'Look east before dawn. The bright edge points toward where the sun will come up.'];
+  function today(){
+    const n=+$('dn').value,d=new Date(Date.now()+n*864e5),e=elongation(+d),ph=phase(e);
+    say($('nameN'),`${n===0?'Tonight':n===1?'Tomorrow':n===-1?'Yesterday':d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}: ${NAMES[ph].toLowerCase()}`);
+    say($('capN'),`${pct(e)}% lit. ${TIPS[ph]}`);
+    say($('dayN'),n===0?'Move the slider to see other days':`${Math.abs(n)} ${Math.abs(n)===1?'day':'days'} ${n<0?'ago':'from today'}`);
+    $('dn').setAttribute('aria-valuetext',d.toDateString());
+    return e;
+  }
+
+  /* A year of real dates, starting today */
+  const T0=Date.now(),E0=elongation(T0);
+  const turns=d=>{const n=E0+d*360/MONTH,k=near(n,elongation(T0+d*864e5));return Math.max(0,Math.floor((k-180)/360)-Math.floor((E0-180)/360));};
+
+  /* ----- Moving the moon and the clock ----- */
+  const to=(goal,ms=900)=>{glide=calm||!ms?null:{from:{},goal,t:0,ms};if(!glide)Object.assign(s,goal);else for(const k in goal)glide.from[k]=s[k];};
+  const extra=[];/* glides that run beside the main one */
+  const also=(goal,ms)=>{if(calm){Object.assign(s,goal);return;}for(const k in goal){const i=extra.findIndex(x=>x.k===k);if(i>=0)extra.splice(i,1);extra.push({k,from:s[k],to:goal[k],t:0,ms});}};
+  function step(dt){
+    const ease=x=>x*x*(3-2*x);
+    if(glide){glide.t+=dt*1e3;const k=ease(clamp(glide.t/glide.ms));for(const n in glide.goal)s[n]=glide.from[n]+(glide.goal[n]-glide.from[n])*k;if(glide.t>=glide.ms)glide=null;}
+    for(let i=extra.length;i--;){const x=extra[i];x.t+=dt*1e3;const k=clamp(x.t/x.ms);s[x.k]=x.from+(x.to-x.from)*ease(k);if(k>=1)extra.splice(i,1);}
+    if(play&&!glide){
+      if(play==='month'){
+        const mid=ch===4?0:180,d=Math.abs(near(mid,s.e)-mid);
+        const slow=!eclipse?1:ch===3&&d<20?.32:ch===4&&d<9?.1:1;s.e+=dt*24*slow;
+        if(stopAt!==null&&s.e>=stopAt){s.e=stopAt;stopAt=null;play='';}
+        if(stopAt===null)s.e=mod(s.e,360);
+      }
+      if(play==='day')s.t=mod(s.t+dt*1.7,24);
+    }
+    if(ch===11&&!glide){
+      if(play==='year'){s.day+=dt*365.25/80;if(s.day>=365)s.day=0;}
+      s.e=elongation(T0+s.day*864e5);s.year=s.day*360/365.25;
+    }
+    /* Without spin, the moon keeps facing one way while it travels */
+    if(ch===8&&free)s.slip-=near(0,s.e-lastE);
+    lastE=s.e;if(ch===9)s.roll=90-s.lat;
+    if(ch===5&&!lunar){
+      /* Turn Earth to the real season and hour, then let the shadow run along its track */
+      const t=space.tracks[s.track],spin=180+(t.t0+(t.t1-t.t0)*(calm&&play!=='track'?.5:s.head)-12)*15,f=calm?1:1-Math.exp(-dt*3.2),off=near(s.spin,spin)-s.spin;
+      /* Look from the north or south, whichever shows this track best */
+      if(faced!==s.track){faced=s.track;const l=t.line[t.line.length>>1][1]-t.sunLat;g.pitch=Math.max(-42,Math.min(42,l*.75));}
+      s.spin+=off*f;s.lean+=(t.sunLat-s.lean)*f;
+      const ready=Math.abs(off)<4&&Math.abs(t.sunLat-s.lean)<2;
+      s.dim=clamp(s.dim+(ready&&s.head<1?dt*3:-dt*4));
+      if(play==='track'&&ready){s.head+=dt/6.5;if(s.head>1.18){s.head=0;s.dim=0;s.track=(s.track+1)%space.tracks.length;}}
+    }else{
+      if(!calm&&ch!==4)s.spin+=dt*(ch===7?9:3);
+      s.lean+=((ch===7?14:0)-s.lean)*(calm?1:1-Math.exp(-dt*2));
+    }
+  }
+  const hold=()=>{play='';stopAt=null;glide=null;};
+
+  /* ----- Chapters ----- */
+  function setEye(n){
+    if(ch!==4){eye=n;also({k:n},1500);return;}
+    if(busy)return;busy=true;fade.style.opacity=1;setTimeout(()=>{eye=n;sunny=!!n;fade.style.opacity=0;busy=false;},calm?0:450);
+  }
+  function enter(n){
+    const old=ch;ch=n;sunny=false;hold();
+    all('#body>section').forEach((x,i)=>x.hidden=i!==n);$('body').scrollTop=0;
+    $('app').classList.toggle('intro',n===0);
+    say($('next'),n===10?'Restart':'Next');
+    all('#dots button').forEach((x,i)=>x.setAttribute('aria-current',ORDER[i+1]===n));
+    Object.assign(g,POSE[n],{off:[...POSE[n].off]});rate=1.7;
+    also(LOOK[n],1600);eye=n===9||n===10?1:0;also({k:eye},eye||old===9||old===10?2200:900);
+    s.all=n===7;lunar=false;photo(n===6?0:-1);$('horizon').hidden=n!==9;
+    free=false;s.slip=near(0,s.slip);also({slip:0},600);if(n!==9)also({roll:0},700);
+    try{history.replaceState(null,'','#'+HASH[n]);}catch{}
+    if(n===1){to({e:near(s.e,50)},1500);play=calm?'':'month';}
+    if(n===2){s.t=8;s.e=90;play=calm?'':'day';}
+    if(n===3){eclipse=false;pressMonth();s.turn=180;to({e:near(s.e,48)},1500);}
+    if(n===4){month(true);also({spin:near(s.spin,162)},1600);}/* Africa toward the sun, so the shadow shows on land */
+    if(n===5)crowd(false);
+    s.year=near(0,s.year);if(n!==11)also({year:0},1300);
+    if(n===11){const i=extra.findIndex(x=>x.k==='year');if(i>=0)extra.splice(i,1);s.day=0;s.year=0;to({e:near(s.e,E0)},1000);play=calm?'':'year';}
+    if(n===8){to({e:near(s.e,60)},1200);play=calm?'':'month';}
+    if(n===9){s.lat=52;to({e:near(s.e,52)},1500);}
+    if(n===10){$('dn').value=0;to({e:near(s.e,today())},2200);}
+    if(n===0){to({e:near(s.e,78)},1500);}
+  }
+  function go(n){
+    if(busy||n===ch)return;
+    const next=n===2?'land':'space';
+    if(next===world)return enter(n);
+    busy=true;fade.style.opacity=1;if(world==='space'){rate=2.5;g.dist*=.45;g.on='zero';}else g.dist*=1.5;
+    setTimeout(()=>{world=next;enter(n);
+      Object.assign(c,{yaw:g.yaw+(n===2?38:-20),pitch:g.pitch+(n===2?24:16),dist:g.dist*(n===2?1.7:.6),x:g.off[0],y:g.off[1],z:g.off[2]});
+      if(calm)first=true;fade.style.opacity=0;busy=false;},480);
+  }
+  const dots=['','Half is always lit','When the moon is up','Not Earth’s shadow','Solar eclipse','Who sees an eclipse','Real photos','How often eclipses happen','Why we see one side','From north and south','Tonight’s moon','A year around the sun'];
+  $('dots').innerHTML=ORDER.slice(1).map(n=>`<button aria-label="${dots[n]}" title="${dots[n]}" data-n="${n}"></button>`).join('');
+  $('dots').addEventListener('click',ev=>{const x=ev.target.closest('button');if(x)go(+x.dataset.n);});
+  $('start').addEventListener('click',()=>go(1));
+  const turn=d=>go(ORDER[(ORDER.indexOf(ch)+d)%ORDER.length]);
+  $('next').addEventListener('click',()=>turn(1));$('back').addEventListener('click',()=>turn(-1));
+
+  /* ----- Controls ----- */
+  for(const id of['d1','d3','d4'])$(id).addEventListener('input',ev=>{hold();dragged=true;s.e=mod(ev.target.value/29.5*360,360);});
+  $('t2').addEventListener('input',ev=>{hold();s.t=+ev.target.value;});
+  $('dn').addEventListener('input',()=>to({e:near(s.e,today())},350));
+  for(const[id,m]of[['play1','month'],['play2','day'],['play3','month'],['play4','month'],['play8','month'],['play11','year']])$(id).addEventListener('click',()=>{const was=play;hold();play=was?'':m;});
+  all('[data-eye]').forEach(x=>x.addEventListener('click',()=>setEye(1-eye)));
+  const lit=(e,r)=>{const t=e<=180?1:0,k=Math.cos(e*rad);return`M0 ${-r}A${r} ${r} 0 0 ${t} 0 ${r}A${(r*Math.abs(k)).toFixed(2)} ${r} 0 0 ${k>0?1-t:t} 0 ${-r}Z`;};
+  $('moons').innerHTML=NAMES.map((n,i)=>`<button aria-label="${n}" title="${n}" data-e="${i*45}"><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="10" fill="#45413a"/>${i?`<path d="${lit(i*45,10)}" fill="#f3ecdc"/>`:''}</svg></button>`).join('');
+  $('moons').addEventListener('click',ev=>{const x=ev.target.closest('button');if(x){const day=play;to({e:near(s.e,+x.dataset.e)},700);play=day;}});
+  function pressMonth(){all('[data-month]').forEach(x=>x.setAttribute('aria-pressed',!!+x.dataset.month===eclipse));}
+  /* Solar: a globe with the real tracks. Lunar: the whole night side looking at a red moon. */
+  function crowd(on){
+    hold();lunar=on;faced=-1;const p=on?NIGHTSIDE:POSE[5];Object.assign(g,p,{off:[...p.off]});rate=1.7;
+    if(on){to({e:180},0);s.turn=270;s.dim=0;also(LUNAR,900);}
+    else{also(LOOK[5],700);s.head=calm?1:0;s.dim=0;play=calm?'':'track';}
+  }
+  all('[data-crowd]').forEach(x=>x.addEventListener('click',()=>crowd(!!+x.dataset.crowd)));
+  $('d5').addEventListener('input',ev=>{s.track=+ev.target.value;s.head=calm||play!=='track'?1:0;s.dim=0;});
+  $('play5').addEventListener('click',()=>{play=play==='track'?'':'track';if(play&&s.head>=1)s.head=0;});
+  all('[data-free]').forEach(x=>x.addEventListener('click',()=>{free=!!+x.dataset.free;if(!free){s.slip=near(0,s.slip);also({slip:0},900);}else{const i=extra.findIndex(y=>y.k==='slip');if(i>=0)extra.splice(i,1);if(calm)s.e=mod(s.e+150,360);else play='month';}}));
+  $('d11').addEventListener('input',ev=>{hold();s.day=+ev.target.value;});
+  $('d9').addEventListener('input',ev=>{const i=extra.findIndex(y=>y.k==='lat');if(i>=0)extra.splice(i,1);s.lat=-ev.target.value;});
+  all('[data-lat]').forEach(x=>x.addEventListener('click',()=>also({lat:+x.dataset.lat},1300)));
+  /* Real photos, laid over the 3D scene. -1 puts them away. */
+  function photo(i){
+    $('photos').hidden=i<0;if(i<0)return;
+    all('#photos figure').forEach((x,j)=>x.hidden=j!==i);all('[data-shots]').forEach((x,j)=>x.hidden=j!==i);
+    all('[data-photo]').forEach((x,j)=>x.setAttribute('aria-pressed',j===i));
+  }
+  all('[data-photo]').forEach(x=>x.addEventListener('click',()=>photo(+x.dataset.photo)));
+  /* Choosing a month also flies the moon up to full (or to new, for the sun), so the hit or the miss is easy to see. */
+  function month(on){
+    hold();eclipse=on;pressMonth();also({turn:on?270:180},900);
+    const mid=ch===4?0:180;if(calm){s.e=mid;return;}
+    s.e=mod(s.e,360);const from=near(s.e,mid-32);
+    to({e:from},900);play='month';stopAt=from+32;
+  }
+  all('[data-month]').forEach(x=>x.addEventListener('click',()=>month(!!+x.dataset.month)));
+
+  /* Drag the moon, or drag anywhere else to look around. Pinch or scroll to zoom. */
+  const pts=new Map();let mode='',pinch=0;
+  const local=ev=>{const r=gl.getBoundingClientRect();return[ev.clientX-r.left,ev.clientY-r.top];};
+  const onMoon=(x,y)=>{if(world!=='space'||s.k>.3||sunny||(ch!==1&&ch!==3&&ch!==4))return false;q.copy(space.moon.position).project(cam);return Math.hypot((q.x+1)/2*W-x,(1-q.y)/2*H-y)<Math.max(34,reach(space.moon.position,s.size)*1.4);};
+  function pull(x,y){
+    let best=1e9,e=s.e;
+    for(let i=0;i<360;i++){space.at(i*rad,s.turn*rad,s.tilt,q).project(cam);const d=((q.x+1)/2*W-x)**2+((1-q.y)/2*H-y)**2;if(d<best){best=d;e=i;}}
+    const d=near(s.e,e)-s.e;s.e=mod(s.e+d*.55,360);
+  }
+  gl.addEventListener('pointerdown',ev=>{gl.setPointerCapture(ev.pointerId);const p=local(ev);pts.set(ev.pointerId,p);
+    if(pts.size===2){const[a,b]=[...pts.values()];pinch=Math.hypot(a[0]-b[0],a[1]-b[1]);mode='pinch';}
+    else{mode=onMoon(...p)?'moon':'look';if(mode==='moon'){hold();dragged=true;}gl.classList.add('on');}});
+  gl.addEventListener('pointermove',ev=>{
+    const p=local(ev);if(!pts.has(ev.pointerId)){gl.style.cursor=onMoon(...p)?'pointer':'';return;}
+    const o=pts.get(ev.pointerId);pts.set(ev.pointerId,p);
+    if(mode==='moon')pull(...p);
+    if(mode==='look'&&s.k<.5&&!sunny){rate=9;g.yaw-=(p[0]-o[0])*.28;g.pitch=clamp(g.pitch+(p[1]-o[1])*.22,world==='land'?4:ch===5?-60:-20,86);}
+    if(mode==='pinch'&&pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);zoom(pinch/d);pinch=d;}
+  });
+  const zoom=f=>{rate=9;const m=(ch===5&&lunar?NIGHTSIDE:POSE[ch]).dist;g.dist=clamp(g.dist*f,m*.5,m*1.6);};
+  for(const n of['pointerup','pointercancel'])gl.addEventListener(n,ev=>{pts.delete(ev.pointerId);if(!pts.size){mode='';gl.classList.remove('on');}});
+  gl.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(clamp(ev.deltaY,-120,120)*.0012));},{passive:false});
+
+  /* ----- Loop, easing off the resolution if the device struggles ----- */
+  let last=0,slow=0,seen=0;
+  function frame(now){
+    requestAnimationFrame(frame);
+    const ms=last?now-last:16;last=now;if(document.hidden)return;
+    const dt=Math.min(.05,ms/1e3);if(!calm)time+=dt;
+    if(++seen>40&&ms<400){slow=slow*.95+ms*.05;if(slow>34&&quality>.55){quality*=.8;slow=16;seen=0;size();}}
+    step(dt);aim(dt);draw();labels();words();
+  }
+  gl.addEventListener('webglcontextlost',ev=>ev.preventDefault());
+  $('start').disabled=false;$('start').textContent='Start';
+  space.update({...s,e:s.e*rad,turn:Math.PI,spin:s.spin*rad},0);
+  if(calm)Object.assign(c,{yaw:g.yaw,pitch:g.pitch,dist:g.dist});
+  const hash=HASH.indexOf(location.hash.slice(1));
+  if(hash>0){if(hash===2)world='land';enter(hash);Object.assign(c,{yaw:g.yaw,pitch:g.pitch,dist:g.dist});}
+  requestAnimationFrame(t=>{frame(t);fade.style.opacity=0;});
+}
+run().catch(()=>fail('The 3D scene couldn’t start on this device.'));
+}
