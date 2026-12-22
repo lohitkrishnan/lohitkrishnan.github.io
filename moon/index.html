@@ -103,6 +103,9 @@ input::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:var(
 #horizon[hidden]{display:none}
 #horizon span{position:absolute;left:0;right:410px;bottom:.5rem;text-align:center;font-size:.9rem;color:#cfc6b8}
 .ends{display:flex;justify-content:space-between;font-size:.9rem;color:var(--dim,#a79f93)}
+#lost{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8rem;background:#050507;z-index:1}
+#lost p{margin:0}
+#lost button{padding:.4rem 1rem}
 #photos{position:absolute;inset:0;background:#000;z-index:2}
 #photos figure{margin:0;position:absolute;inset:0 410px 0 0;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:4rem 1.5rem 1.5rem;gap:.6rem}
 #photos [hidden],#photos[hidden]{display:none}
@@ -156,7 +159,7 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
   <div id="stage"><canvas id="gl" role="img" aria-label="3D scene of the sun, Earth and moon"></canvas><div id="tags" aria-hidden="true"></div><div id="grip" aria-hidden="true" hidden><i></i><span>Drag me</span></div><div id="photos" hidden>
     <figure><img src="photos/solar.jpg" alt="Total solar eclipse: a black disc surrounded by a bright white glow"><figcaption>Dallas, Texas, 8 April 2024. Photo: NASA/Keegan Barber</figcaption></figure>
     <figure hidden><img src="photos/lunar.jpg" alt="Total lunar eclipse: the full moon turned dark red"><figcaption>New Orleans, 3 March 2026. Photo: NASA/Michael DeMocker</figcaption></figure>
-  </div><div id="horizon" hidden><span>West, after sunset</span></div><div id="fade"></div></div>
+  </div><div id="horizon" hidden><span>West, after sunset</span></div><div id="lost" hidden><p id="lostText">Restarting the 3D view…</p><button id="retry">Try again</button></div><div id="fade"></div></div>
   <a class="home" href="/">Lohit Krishnan</a>
   <main id="panel">
     <div id="body">
@@ -305,8 +308,8 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
 </div>
 <script src="three.min.js?v=1" defer></script>
 <script src="maps.js?v=1" defer></script>
-<script src="scenes.js?v=1" defer></script>
+<script src="scenes.js?v=2" defer></script>
 <script src="tracks.js?v=1" defer></script>
-<script src="app.js?v=1" defer></script>
+<script src="app.js?v=2" defer></script>
 </body>
 </html>

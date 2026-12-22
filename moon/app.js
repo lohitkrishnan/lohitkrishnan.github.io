@@ -29,7 +29,7 @@ const POSE=[
   {on:'zero',yaw:-76,pitch:12,dist:4.3,off:[0,0,0]},
   {on:'zero',yaw:-60,pitch:14,dist:4.6,off:[0,0,0]},
   {on:'zero',yaw:-60,pitch:14,dist:4.6,off:[0,0,0]},
-  {on:'zero',yaw:12,pitch:46,dist:13.5,off:[0,0,0]},
+  {on:'zero',yaw:12,pitch:46,dist:innerWidth>760?13.5:16.5,off:[0,0,0]},
   {on:'zero',yaw:0,pitch:20,dist:12,off:[0,0,0]},
   {on:'zero',yaw:0,pitch:20,dist:12,off:[0,0,0]},
   {on:'zero',yaw:-40,pitch:42,dist:22,off:[-9,0,0]}];
@@ -59,7 +59,7 @@ const fail=t=>{$('start').hidden=true;const p=document.createElement('p');p.text
 let R3;
 const run=async()=>{
   if(!self.THREE||!self.MAPS||!self.makeSpace)return fail('The 3D files didn’t load. Reload the page to try again.');
-  try{R3=new THREE.WebGLRenderer({canvas:gl,antialias:true,powerPreference:'high-performance'});}
+  try{R3=new THREE.WebGLRenderer({canvas:gl,antialias:LITE<2,powerPreference:LITE?'default':'high-performance'});}
   catch{return fail('This needs 3D graphics (WebGL), which is turned off or missing in this browser.');}
   const maps=await loadMaps();
   start(maps);
@@ -76,7 +76,7 @@ function start(maps){
 
   const wide=()=>innerWidth>760;
   function size(){
-    W=stage.clientWidth||1;H=stage.clientHeight||1;dpr=Math.min(devicePixelRatio||1,wide()?2:1.75)*quality;
+    W=stage.clientWidth||1;H=stage.clientHeight||1;dpr=Math.min(devicePixelRatio||1,LITE>1?1:LITE?1.5:wide()?2:1.75)*quality;
     R3.setPixelRatio(dpr);R3.setSize(W,H,false);space.px(dpr);land.px(dpr);
     all('.pip').forEach(p=>{p.width=p.height=Math.round(150*Math.min(2,devicePixelRatio||1));});
   }
@@ -116,8 +116,11 @@ function start(maps){
   }
 
   /* ----- Drawing ----- */
+  let pipN=0,pipCh=-1;
   function inset(){
     const el=document.querySelector(`#ch${ch} .pip`);if(!el)return;
+    /* Copying it out of the 3D canvas is slow on phones, so do it a few times a second there */
+    if(LITE&&pipCh===ch&&++pipN%3)return;pipCh=ch;
     const n=Math.min(el.width,gl.width,gl.height),u=space.moonM.uniforms,face=u.uFace.value,px=n/dpr;
     const above=ch===2||s.k>.5||sunny;
     R3.setViewport(0,0,px,px);R3.setScissor(0,0,px,px);R3.setScissorTest(true);
@@ -170,7 +173,7 @@ function start(maps){
     const sp=world==='space'&&(ch===1||ch===3||ch===4)&&s.k<.3&&!sunny,ld=world==='land';
     put(tags.sun,-9,0,0,reach(v.set(-9,0,0),1.8)+4,sp,true);
     put(tags.earth,0,0,0,reach(v.set(0,0,0),1)+6,sp);
-    put(tags.shadow,3.2,-.9,0,12,sp&&ch===3);
+    put(tags.shadow,wide()?3.2:5,-.9,0,12,sp&&ch===3);
     put(tags.night,0,1.12,0,-22,world==='space'&&ch===5&&lunar&&s.crowd>.8);
     if(world==='space'&&ch===8&&s.flag>.8)put(tags.earth,0,-1.05,0,8,true);
     if(world==='space'&&ch===11&&s.orb>.8){put(tags.earth,0,0,0,reach(v.set(0,0,0),1)+5,true);put(tags.sun,-9,0,0,reach(v.set(-9,0,0),1.8)+4,true,true);}
@@ -439,12 +442,20 @@ function start(maps){
   let last=0,slow=0,seen=0;
   function frame(now){
     requestAnimationFrame(frame);
-    const ms=last?now-last:16;last=now;if(document.hidden)return;
+    const ms=last?now-last:16;if(LITE&&last&&now-last<22)return;last=now;if(document.hidden||lost)return;
     const dt=Math.min(.05,ms/1e3);if(!calm)time+=dt;
-    if(++seen>40&&ms<400){slow=slow*.95+ms*.05;if(slow>34&&quality>.55){quality*=.8;slow=16;seen=0;size();}}
-    step(dt);aim(dt);draw();labels();words();
+    if(++seen>40&&ms<400){slow=slow*.95+ms*.05;if(slow>(LITE?55:34)&&quality>.55){quality*=.8;slow=16;seen=0;size();}}
+    step(dt);aim(dt);if(ch!==6)draw();labels();words();
   }
-  gl.addEventListener('webglcontextlost',ev=>ev.preventDefault());
+  /* If the graphics chip gives up, hide the canvas and let the browser bring it back. If it doesn't, reload this scene in the lightest mode. */
+  let lost=false,wait=0;
+  const again=()=>{try{sessionStorage.setItem('moon-lite',2);}catch{}location.reload();};
+  gl.addEventListener('webglcontextlost',ev=>{
+    ev.preventDefault();lost=true;gl.style.visibility='hidden';$('lost').hidden=false;
+    wait=setTimeout(()=>{if(LITE<2)again();else say($('lostText'),'The 3D view stopped on this device.');},3000);
+  });
+  gl.addEventListener('webglcontextrestored',()=>{clearTimeout(wait);lost=false;last=0;pipCh=-1;quality=Math.min(quality,.7);size();$('lost').hidden=true;gl.style.visibility='';});
+  $('retry').addEventListener('click',again);
   $('start').disabled=false;$('start').textContent='Start';
   space.update({...s,e:s.e*rad,turn:Math.PI,spin:s.spin*rad},0);
   if(calm)Object.assign(c,{yaw:g.yaw,pitch:g.pitch,dist:g.dist});
