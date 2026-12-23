@@ -121,6 +121,8 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
 #dots button::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--line)}
 #dots button[aria-current=true]::before{background:var(--accent);width:12px;height:12px}
 
+#handle{display:none}
+
 /* The opening has no box: just the title over the scene. */
 .intro #panel{right:auto;left:1.5rem;top:auto;bottom:clamp(1.5rem,7vh,4.5rem);transform:none;width:min(34rem,calc(100% - 3rem));background:none}
 .intro #body{padding:0;overflow:visible}
@@ -130,15 +132,27 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
 #start{margin-top:1.2rem;font-size:1.1rem;min-height:50px;padding:.4rem 1.5rem}
 
 @media(max-width:760px){
-  #app{display:flex;flex-direction:column}
-  #stage{position:relative;inset:auto;flex:1 1 0;min-height:31%}
-  #panel{position:relative;right:auto;top:auto;transform:none;width:100%;max-height:69%;border-radius:0;background:#1b1a18}
-  #body{padding:.9rem 1rem .5rem}
+  /* The scene ends just under the panel's rounded top */
+  #stage{inset:0 0 var(--cover,0px)}
+  #panel{right:0;left:0;top:auto;bottom:0;transform:none;width:100%;max-height:69%;border-radius:14px 14px 0 0;background:#1b1a18}
+  #handle{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;flex:none;width:100%;min-height:44px;padding:.35rem 0 0;border:0;border-radius:14px 14px 0 0;font-size:.85rem;font-weight:400;line-height:1.2;color:var(--muted);touch-action:none}
+  #handle i{width:44px;height:5px;border-radius:3px;background:var(--line)}
+  #body{flex:1 1 auto;padding:.1rem 1rem .5rem}
+  nav{flex:none;touch-action:none}
+  /* Slid down: the title and controls stay, and the small view floats over the scene */
+  .low #body section>:not(h2,.seg,.ctl,.view){display:none}
+  .low #body{overflow:hidden;touch-action:none;animation:low .25s}
+  .low #body h2,.low #ch2 h2{font-size:1.05rem}
+  .low .day{display:none}
+  .low .view,.low #ch2 .view{position:absolute;left:0;bottom:100%;margin:0;padding:.7rem .8rem;grid-template-columns:4.6rem auto;gap:.6rem;pointer-events:none;text-shadow:0 0 6px #000,0 0 2px #000}
+  .low .view p:not([data-pip]){display:none}
+  .low .view canvas{border:1px solid #fff3}
+  @keyframes low{from{opacity:0}}
   nav{padding:.4rem 1rem .6rem}
   .home{left:1rem;top:.8rem}
   h2{font-size:1.3rem}
-  #horizon span{right:0;bottom:.15rem;font-size:.8rem}
-  #photos figure{inset:0;padding:2.6rem 1rem .5rem;gap:.3rem}
+  #horizon span{right:0;bottom:calc(14px + .15rem);font-size:.8rem}
+  #photos figure{inset:0;padding:2.6rem 1rem 1.3rem;gap:.3rem}
   #photos figcaption{font-size:.8rem}
   .seen{font-size:.95rem}
   #body p{font-size:.97rem;line-height:1.42}
@@ -147,9 +161,9 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
   #ch2 h2{font-size:1.2rem}
   .cap{min-height:4.05em}
   .ctl{gap:.35rem;margin-top:.6rem}
-  .intro #stage{position:absolute;inset:0}
+  .intro #handle{display:none}
   .intro #ch0 p{max-width:none}
-  .intro #panel{position:absolute;left:1rem;bottom:1.8rem;width:calc(100% - 2rem);max-height:none}
+  .intro #panel{position:absolute;left:1rem;bottom:1.8rem;width:calc(100% - 2rem);max-height:none;border-radius:0}
 }
 @media(min-width:761px) and (max-width:900px){#photos figure{right:400px;padding-left:.8rem;padding-right:.8rem}}
 @media(max-height:560px) and (min-width:761px){#panel{width:22rem}.view{grid-template-columns:6rem minmax(0,1fr)}}
@@ -163,6 +177,7 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
   </div><div id="horizon" hidden><span>West, after sunset</span></div><div id="lost" hidden><p id="lostText">Restarting the 3D view…</p><a id="lostFlat" href="flat.html" hidden>Open the simple version</a><p id="lostWhy" class="small"></p></div><div id="fade"></div></div>
   <a class="home" href="/">Lohit Krishnan</a>
   <main id="panel">
+    <button id="handle" aria-expanded="true" aria-controls="body"><i aria-hidden="true"></i><span>Hide text</span></button>
     <div id="body">
       <section id="ch0">
         <h1>Why the moon changes shape</h1>
@@ -311,6 +326,6 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
 <script src="maps.js?v=1" defer></script>
 <script src="scenes.js?v=4" defer></script>
 <script src="tracks.js?v=1" defer></script>
-<script src="app.js?v=5" defer></script>
+<script src="app.js?v=6" defer></script>
 </body>
 </html>

@@ -102,17 +102,66 @@ async function start(maps){
   const cam=new THREE.PerspectiveCamera(40,1,.05,250),eyeCam=new THREE.PerspectiveCamera(20,1,.05,250),topCam=new THREE.OrthographicCamera(-6.6,6.6,6.6,-6.6,.1,60);
   cam.layers.enable(1);topCam.layers.enable(1);topCam.position.set(0,30,0);topCam.up.set(0,0,-1);topCam.lookAt(0,0,0);
   const g={...POSE[0],off:[...POSE[0].off]},c={yaw:g.yaw-35,pitch:g.pitch+8,dist:4.2,x:0,y:0,z:0};
-  let W=1,H=1,dpr=1,shift=[0,0],first=true;
+  let W=1,H=1,Hv=1,dpr=1,shift=[0,0],first=true;
   const v=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3(),q=new THREE.Vector3();
 
   const wide=()=>innerWidth>760;
   function size(){
-    W=stage.clientWidth||1;H=stage.clientHeight||1;dpr=Math.min(devicePixelRatio||1,LITE>1?1:LITE?1.5:wide()?2:1.75)*quality;
+    W=stage.clientWidth||1;H=stage.clientHeight||1;Hv=clear();dpr=Math.min(devicePixelRatio||1,LITE>1?1:LITE?1.5:wide()?2:1.75)*quality;
     R3.setPixelRatio(dpr);R3.setSize(W,H,false);space.px(dpr);land.px(dpr);
     all('.pip').forEach(p=>{p.width=p.height=LITE?SMALL:Math.round(150*Math.min(2,devicePixelRatio||1));});
   }
   let quality=1;
-  const ro=new ResizeObserver(()=>{size();if(!first){aim(0);draw();}});ro.observe(stage);size();
+  const redraw=()=>{size();if(!first){aim(0);draw();}};
+
+  /* ----- The text panel on phones: slide it down for a bigger view, and back up to read -----
+     `low` keeps only the title, the small view and the controls. While it moves, the scene is already
+     full size behind it, so the picture is set up once and not at every step. */
+  const app=$('app'),panel=$('panel'),handle=$('handle'),LIP=14;
+  let low=false,move=null,cover=0;
+  const sheet=()=>!wide()&&ch!==0;
+  /* How much of the scene, from the top, is clear of the panel. The camera frames that part. */
+  const clear=()=>sheet()?Math.max(60,H-LIP-(move?move.h-cover:0)):H;
+  function under(h){const v=sheet()?h:0;if(v===cover&&stage.clientHeight===H&&stage.clientWidth===W&&!first)return;cover=v;app.style.setProperty('--cover',(v?v-LIP:0)+'px');redraw();}
+  const fit=()=>{if(!move)under(panel.offsetHeight);};
+  function lower(v){low=v;app.classList.toggle('low',v);handle.setAttribute('aria-expanded',!v);say(handle.lastElementChild,v?'Show text':'Hide text');}
+  function lift(){ /* measure both resting places, then take hold of the panel */
+    const h=panel.offsetHeight,was=low;panel.style.height='';
+    lower(true);const min=panel.offsetHeight;lower(false);const max=Math.max(min,panel.offsetHeight);
+    move={h,min,max,to:null,was};panel.style.height=h+'px';under(min);
+  }
+  function settle(v){const m=move;move=null;panel.style.height='';lower(v);if(m)fit();}
+  function slideTo(v){if(!sheet())return;if(!move)lift();move.low=v;move.to=v?move.min:move.max;if(calm||lost)settle(v);}
+  function sliding(dt){
+    if(!move||move.to===null)return;
+    move.h+=(move.to-move.h)*(1-Math.exp(-dt*13));
+    if(Math.abs(move.to-move.h)<1.5)settle(move.low);else{panel.style.height=move.h+'px';Hv=clear();}
+  }
+  handle.addEventListener('click',()=>slideTo(!(move&&move.to!==null?move.low:low)));
+  /* Pull from anywhere on the panel, unless the text itself still has room to scroll that way */
+  let grab=null;
+  panel.addEventListener('touchstart',ev=>{
+    grab=null;if(!sheet()||ev.touches.length>1||ev.target.closest('input'))return;
+    const t=ev.touches[0];grab={x:t.clientX,y:t.clientY,on:false,v:0,at:ev.timeStamp,last:t.clientY,free:ev.target.closest('#handle,nav')};
+  },{passive:true});
+  panel.addEventListener('touchmove',ev=>{
+    if(!grab)return;const t=ev.touches[0],dy=t.clientY-grab.y;
+    if(!grab.on){
+      if(Math.hypot(dy,t.clientX-grab.x)<7)return;
+      const ok=Math.abs(dy)>Math.abs(t.clientX-grab.x)&&(dy>0?!low&&(grab.free||$('body').scrollTop<=0):low);
+      if(!ok||!ev.cancelable){grab=null;return;}
+      if(!move)lift();move.to=null;grab.on=true;grab.y=t.clientY;grab.h=move.h;
+    }
+    ev.preventDefault();
+    const ms=Math.max(1,ev.timeStamp-grab.at);grab.v=grab.v*.5+(t.clientY-grab.last)/ms*.5;grab.last=t.clientY;grab.at=ev.timeStamp;
+    move.h=clamp(grab.h-(t.clientY-grab.y),move.min,move.max);panel.style.height=move.h+'px';Hv=clear();
+  },{passive:false});
+  for(const n of['touchend','touchcancel'])panel.addEventListener(n,ev=>{
+    if(!grab||!grab.on){grab=null;return;}
+    const v=ev.timeStamp-grab.at>90?0:grab.v,share=(move.h-move.min)/Math.max(1,move.max-move.min);grab=null;
+    slideTo(Math.abs(v)>.35?v>0:share<(move.was?.3:.7));
+  });
+  const ro=new ResizeObserver(()=>{if(stage.clientWidth!==W||stage.clientHeight!==H)redraw();fit();});ro.observe(stage);ro.observe(panel);size();
 
   /* ----- Camera ----- */
   function aim(dt){
@@ -122,7 +171,7 @@ async function start(maps){
     if(first){Object.assign(c,{x:a.x,y:a.y,z:a.z});first=false;}
     for(const k of['yaw','pitch','dist'])c[k]+=(g[k]-c[k])*f;
     c.x+=(a.x-c.x)*f;c.y+=(a.y-c.y)*f;c.z+=(a.z-c.z)*f;
-    const asp=W/H,room=ch===0?(wide()?1:1.5):Math.max(1,(wide()&&world==='space'?1.42:1.16)/Math.max(.3,wide()?(W-410)/H:asp)),d=c.dist*room;
+    const asp=W/Hv,room=ch===0?(wide()?1:1.5):Math.max(1,(wide()&&world==='space'?1.42:!wide()&&asp<1&&(ch===1||ch===3||ch===4)?1.42:1.16)/Math.max(.3,wide()?(W-410)/H:asp)),d=c.dist*room;
     const y=(c.yaw-s.year)*rad,p=c.pitch*rad;
     cam.position.set(c.x+d*Math.sin(y)*Math.cos(p),c.y+d*Math.sin(p),c.z+d*Math.cos(y)*Math.cos(p));
     a.set(c.x,c.y,c.z);let fov=40;
@@ -130,14 +179,14 @@ async function start(maps){
       const m=space.moon.position,k=s.k*s.k*(3-2*s.k);b.copy(m).normalize().multiplyScalar(1.25);
       cam.position.lerp(b,k);
       if(k<.98&&cam.position.length()<1.35&&k>.02)cam.position.setLength(1.35);
-      a.lerp(m,k);const need=2*Math.asin(s.size/(m.length()-1.25))/rad*2.1,tight=Math.min(1,(wide()?W-410:W)/H);
+      a.lerp(m,k);const need=2*Math.asin(s.size/(m.length()-1.25))/rad*2.1,tight=Math.min(1,(wide()?W-410:W)/Hv);
       fov+=(2*Math.atan(Math.tan(need*rad/2)/tight)/rad-fov)*k;
     }
     cam.lookAt(a);if(s.roll)cam.rotateZ(s.roll*rad*clamp(s.k));cam.fov=fov;cam.aspect=asp;
     /* Slide the picture clear of the text. */
     const want=ch===0?(wide()?[-(W<1100?.23:.17)*W,0]:[-.12*W,.17*H]):wide()?[205,0]:[0,0];
     shift=shift.map((x,i)=>x+(want[i]-x)*f);
-    cam.setViewOffset(W,H,shift[0],shift[1],W,H);
+    cam.setViewOffset(W,Hv,shift[0],shift[1],W,H);
     cam.updateMatrixWorld();
   }
   function fromEarth(){
@@ -210,7 +259,7 @@ async function start(maps){
     if(s.k>.5){cam.layers.disable(1);}else cam.layers.enable(1);
     R3.clear();
     if(world==='land'){land.update(Hs,Hs-s.e*rad,s.e*rad,time,cam);R3.render(land.scene,cam);}
-    else if(sunny){const half=wide()?2.9:Math.max(2.3,1.9*H/W);sunPicture(W/H,half,2*half/H*shift[0],0);R3.render(sunView.scene,sunView.cam);}
+    else if(sunny){const half=(wide()?2.9:Math.max(2.3,1.9*Hv/W))*H/Hv;sunPicture(W/H,half,2*half/H*shift[0],-half*(H-Hv)/H);R3.render(sunView.scene,sunView.cam);}
     else R3.render(space.scene,cam);
   }
 
@@ -221,10 +270,10 @@ async function start(maps){
     if(show){q.set(x,y,z).project(cam);if(q.z>1)show=false;}
     el.style.display=show?'':'none';if(!show)return;
     let px=(q.x+1)/2*W,py=(1-q.y)/2*H+dy;const max=wide()?W-440:W-30;
-    if(clampX){px=Math.max(34,px);if(px>max)show=false;}else if(px<20||px>max+10||py<50||py>H-24)show=false;
+    if(clampX){px=Math.max(34,px);if(px>max)show=false;}else if(px<20||px>max+10||py<50||py>Hv-24)show=false;
     el.style.display=show?'':'none';el.style.transform=`translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`;
   }
-  const reach=(p,r)=>{const d=cam.position.distanceTo(p);return r/d/Math.tan(cam.fov*rad/2)*H/2;};
+  const reach=(p,r)=>{const d=cam.position.distanceTo(p);return r/d/Math.tan(cam.fov*rad/2)*Hv/2;};
   function labels(){
     const sp=world==='space'&&(ch===1||ch===3||ch===4)&&s.k<.3&&!sunny,ld=world==='land';
     put(tags.sun,-9,0,0,reach(v.set(-9,0,0),1.8)+4,sp,true);
@@ -396,7 +445,7 @@ async function start(maps){
   function enter(n){
     const old=ch;ch=n;entered=Date.now();sunny=false;hold();
     all('#body>section').forEach((x,i)=>x.hidden=i!==n);$('body').scrollTop=0;
-    $('app').classList.toggle('intro',n===0);
+    if(move)settle(low);if(n===0)lower(false);app.classList.toggle('intro',n===0);fit();
     say($('next'),n===10?'Restart':'Next');
     all('#dots button').forEach((x,i)=>x.setAttribute('aria-current',ORDER[i+1]===n));
     Object.assign(g,POSE[n],{off:[...POSE[n].off]});rate=1.7;
@@ -472,7 +521,7 @@ async function start(maps){
   all('[data-month]').forEach(x=>x.addEventListener('click',()=>month(!!+x.dataset.month)));
 
   /* Drag the moon, or drag anywhere else to look around. Pinch or scroll to zoom. */
-  const pts=new Map();let mode='',pinch=0;
+  const pts=new Map();let mode='',pinch=0,flick=[0,0,0];
   const local=ev=>{const r=gl.getBoundingClientRect();return[ev.clientX-r.left,ev.clientY-r.top];};
   const onMoon=(x,y)=>{if(world!=='space'||s.k>.3||sunny||(ch!==1&&ch!==3&&ch!==4))return false;q.copy(space.moon.position).project(cam);return Math.hypot((q.x+1)/2*W-x,(1-q.y)/2*H-y)<Math.max(34,reach(space.moon.position,s.size)*1.4);};
   function pull(x,y){
@@ -480,6 +529,7 @@ async function start(maps){
     for(let i=0;i<360;i++){space.at(i*rad,s.turn*rad,s.tilt,q).project(cam);const d=((q.x+1)/2*W-x)**2+((1-q.y)/2*H-y)**2;if(d<best){best=d;e=i;}}
     const d=near(s.e,e)-s.e;s.e=mod(s.e+d*.55,360);
   }
+  const look=(x,y)=>{g.yaw-=x*.28;g.pitch=clamp(g.pitch+y*.22,world==='land'?4:ch===5?-60:-20,86);};
   gl.addEventListener('pointerdown',ev=>{gl.setPointerCapture(ev.pointerId);const p=local(ev);pts.set(ev.pointerId,p);
     if(pts.size===2){const[a,b]=[...pts.values()];pinch=Math.hypot(a[0]-b[0],a[1]-b[1]);mode='pinch';}
     else{mode=onMoon(...p)?'moon':'look';if(mode==='moon'){hold();dragged=true;}gl.classList.add('on');}});
@@ -487,11 +537,12 @@ async function start(maps){
     const p=local(ev);if(!pts.has(ev.pointerId)){gl.style.cursor=onMoon(...p)?'pointer':'';return;}
     const o=pts.get(ev.pointerId);pts.set(ev.pointerId,p);
     if(mode==='moon')pull(...p);
-    if(mode==='look'&&s.k<.5&&!sunny){rate=9;g.yaw-=(p[0]-o[0])*.28;g.pitch=clamp(g.pitch+(p[1]-o[1])*.22,world==='land'?4:ch===5?-60:-20,86);}
+    if(mode==='look'&&s.k<.5&&!sunny){rate=9;flick=[p[0]-o[0],p[1]-o[1],ev.timeStamp];look(...flick);}
     if(mode==='pinch'&&pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);zoom(pinch/d);pinch=d;}
   });
   const zoom=f=>{rate=9;const m=(ch===5&&lunar?NIGHTSIDE:POSE[ch]).dist;g.dist=clamp(g.dist*f,m*.5,m*1.6);};
-  for(const n of['pointerup','pointercancel'])gl.addEventListener(n,ev=>{pts.delete(ev.pointerId);if(!pts.size){mode='';gl.classList.remove('on');}});
+  for(const n of['pointerup','pointercancel'])gl.addEventListener(n,ev=>{pts.delete(ev.pointerId);if(pts.size===1&&mode==='pinch')mode='look';
+    if(!pts.size){if(mode==='look'&&n==='pointerup'&&!calm&&ev.timeStamp-flick[2]<60){rate=3.2;look(flick[0]*6,flick[1]*4);}mode='';gl.classList.remove('on');}});
   gl.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(clamp(ev.deltaY,-120,120)*.0012));},{passive:false});
 
   /* ----- Loop, easing off the resolution if the device struggles ----- */
@@ -501,7 +552,7 @@ async function start(maps){
     const ms=last?now-last:16;if(LITE&&last&&now-last<22)return;last=now;if(document.hidden||lost)return;
     const dt=Math.min(.05,ms/1e3);if(!calm)time+=dt;
     if(++seen>40&&ms<400){slow=slow*.95+ms*.05;if(slow>(LITE?55:34)&&quality>.55){quality*=.8;slow=16;seen=0;size();}}
-    step(dt);aim(dt);if(ch!==6)draw();labels();words();
+    step(dt);sliding(dt);aim(dt);if(ch!==6)draw();labels();words();
   }
   back=()=>{last=0;quality=Math.min(quality,.7);size();};
   $('start').disabled=false;$('start').textContent='Start';
