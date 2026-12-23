@@ -42,6 +42,10 @@ body{margin:0;background:#050507;color:var(--text);font:1rem/1.5 var(--serif);-w
 #grip{position:absolute;left:0;top:0;pointer-events:none}
 #grip i{position:absolute;inset:0;border:1.5px solid #fff;border-radius:50%;opacity:.55}
 #grip span{position:absolute;left:50%;top:100%;transform:translate(-50%,.3rem);font-size:.95rem;white-space:nowrap;text-shadow:0 0 6px #000,0 0 2px #000}
+#hint{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;opacity:0;transition:opacity .4s}
+#hint.on{opacity:1}
+#hint svg{position:absolute;left:-23px;top:-30px;filter:drop-shadow(0 2px 5px #000a)}
+#hint span{position:absolute;top:26px;left:0;translate:-50% 0;white-space:nowrap;padding:.3rem .85rem;border-radius:2rem;background:#111c;font-size:1rem}
 .home{position:absolute;left:1.5rem;top:1.2rem;z-index:3;font-size:.95rem;color:var(--text);text-decoration-color:var(--accent);text-decoration-thickness:1.5px;text-underline-offset:.2em;text-shadow:0 0 8px #000}
 
 #panel{position:absolute;z-index:2;right:1.5rem;top:50%;transform:translateY(-50%);width:24rem;max-height:calc(100% - 2rem);display:flex;flex-direction:column;background:var(--panel);border-radius:.9rem}
@@ -137,6 +141,8 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
 .intro #panel{right:auto;left:1.5rem;top:auto;bottom:clamp(1.5rem,7vh,4.5rem);transform:none;width:min(34rem,calc(100% - 3rem));background:none}
 .intro #body{padding:0;overflow:visible}
 .intro nav{display:none}
+.intro #panel{pointer-events:none}
+.intro #panel :is(a,button){pointer-events:auto}
 .intro #ch0 p{font-size:1.15rem;max-width:min(26rem,37vw);text-shadow:0 0 10px #000}
 .intro #ch0 h1{text-shadow:0 0 24px #000}
 #start{margin-top:1.2rem;font-size:1.1rem;min-height:50px;padding:.4rem 1.5rem}
@@ -182,7 +188,7 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
 </head>
 <body>
 <div id="app" class="intro">
-  <div id="stage"><canvas id="gl" role="img" aria-label="3D scene of the sun, Earth and moon"></canvas><div id="tags" aria-hidden="true"></div><div id="grip" aria-hidden="true" hidden><i></i><span>Drag me</span></div><div id="photos" hidden>
+  <div id="stage"><canvas id="gl" role="img" aria-label="3D scene of the sun, Earth and moon"></canvas><div id="tags" aria-hidden="true"></div><div id="grip" aria-hidden="true" hidden><i></i><span>Drag me</span></div><div id="hint" aria-hidden="true"><svg viewBox="0 0 24 24" width="46" height="46"><path d="M9 11.2V4.6a1.6 1.6 0 0 1 3.2 0v5.2l5.3 1c1.3.25 2.1 1.4 1.95 2.7l-.6 4.6A3.6 3.6 0 0 1 15.3 21.2h-2.9c-1.1 0-2.1-.5-2.8-1.35l-4.3-5.3a1.5 1.5 0 0 1 2.15-2.1L9 13.8z" fill="#fff" stroke="#1b1a18" stroke-width="1.1" stroke-linejoin="round"/></svg><span>Drag to look around</span></div><div id="photos" hidden>
     <figure><img src="photos/solar.jpg" alt="Total solar eclipse: a black disc surrounded by a bright white glow"><figcaption>Dallas, Texas, 8 April 2024. Photo: NASA/Keegan Barber</figcaption></figure>
     <figure hidden><img src="photos/lunar.jpg" alt="Total lunar eclipse: the full moon turned dark red"><figcaption>New Orleans, 3 March 2026. Photo: NASA/Michael DeMocker</figcaption></figure>
   </div><div id="horizon" hidden><span>West, after sunset</span></div><div id="lost" hidden><p id="lostText">Restarting the 3D view…</p><a id="lostFlat" href="flat.html" hidden>Open the simple version</a><p id="lostWhy" class="small"></p></div><div id="fade"></div></div>
@@ -362,6 +368,6 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
 <script src="maps.js?v=1" defer></script>
 <script src="scenes.js?v=8" defer></script>
 <script src="tracks.js?v=1" defer></script>
-<script src="app.js?v=10" defer></script>
+<script src="app.js?v=11" defer></script>
 </body>
 </html>
