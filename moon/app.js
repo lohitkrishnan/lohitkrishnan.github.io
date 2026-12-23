@@ -74,7 +74,7 @@ const LUNAR={size:.32,tilt:1,shadow:1,solar:0,globe:0,lines:0,crowd:1};
 
 const s={e:78,t:9,turn:180,k:0,spin:200,lean:0,orb:0,year:0,day:0,walk:0,slip:0,flag:0,roll:0,lat:52,track:0,head:0,dim:0,all:false,...LOOK[0]};
 let ch=0,eye=0,play=calm?'':'spin',stopAt=null,glide=null,eclipse=false,sunny=false,lunar=false,free=false,lastE=0,faced=-1,dragged=false,rate=2,time=0,world='space',busy=false;
-const SMALL=192;/* pixels across the small view on phones */
+const SMALL=LITE>1?192:256;/* pixels across the small view on phones */
 const stage=$('stage'),gl=$('gl'),fade=$('fade');
 
 const fail=t=>{$('start').hidden=true;const p=document.createElement('p');p.textContent=t;$('ch0').append(p);fade.style.opacity=0;};
@@ -85,7 +85,7 @@ const trail=()=>{const x=note('moon-stop');return x?`Last stopped at â€œ${x.at}â
 /* If the graphics chip gives up: phones go straight to the lightest version, computers wait for the browser to bring it back.
    Chrome blocks a site after two of these within two minutes, so never retry more than once by itself. */
 let lost=false,wait=0,back=null;
-const again=()=>{note('moon-lite-2',2);location.reload();};
+const again=()=>{note('moon-lite-3',2);location.reload();};
 function stopped(ev){
   ev.preventDefault();if(lost)return;lost=true;gl.style.visibility='hidden';$('lost').hidden=false;
   note('moon-stop',{at:HASH[ch],sec:Math.round((Date.now()-entered)/1e3),all:Math.round((Date.now()-began)/1e3),level:LITE,part,gpu});
@@ -106,7 +106,7 @@ const run=async()=>{
   let why='';const heard=ev=>{why=ev.statusMessage||why;};gl.addEventListener('webglcontextcreationerror',heard);
   gl.addEventListener('webglcontextlost',stopped);
   gl.addEventListener('webglcontextrestored',()=>{if(!back)return;clearTimeout(wait);lost=false;back();$('lost').hidden=true;gl.style.visibility='';});
-  for(const o of[{antialias:!LITE||devicePixelRatio<2,powerPreference:LITE?'default':'high-performance'},{antialias:false,powerPreference:'low-power'}]){
+  for(const o of[{antialias:LITE<2,powerPreference:LITE?'default':'high-performance'},{antialias:false,powerPreference:'low-power'}]){
     const context=gl.getContext('webgl2',{alpha:false,depth:true,stencil:false,...o});
     if(context){try{R3=new THREE.WebGLRenderer({canvas:gl,context,...o});break;}catch(e){why=String(e.message||e);}}
   }
@@ -128,7 +128,7 @@ async function start(maps){
 
   const wide=()=>innerWidth>760;
   function size(){
-    W=stage.clientWidth||1;H=stage.clientHeight||1;Hv=clear();dpr=Math.min(devicePixelRatio||1,LITE>1?1:LITE?1.5:wide()?2:1.75)*quality;
+    W=stage.clientWidth||1;H=stage.clientHeight||1;Hv=clear();dpr=Math.min(devicePixelRatio||1,LITE>1?1:LITE?2:wide()?2:1.75)*quality;
     R3.setPixelRatio(dpr);R3.setSize(W,H,false);space.px(dpr);land.px(dpr);tilt.px(dpr);seasons.px(dpr);
     all('.pip').forEach(p=>{p.width=p.height=LITE?SMALL:Math.round(150*Math.min(2,devicePixelRatio||1));});
   }
@@ -620,7 +620,7 @@ async function start(maps){
     requestAnimationFrame(frame);
     const ms=last?now-last:16;if(LITE&&last&&now-last<22)return;last=now;if(document.hidden||lost)return;
     const dt=Math.min(.05,ms/1e3);if(!calm)time+=dt;
-    if(++seen>40&&ms<400){slow=slow*.95+ms*.05;if(slow>(LITE?55:34)&&quality>.55){quality*=.8;slow=16;seen=0;size();}}
+    if(++seen>40&&ms<150){slow=slow*.95+ms*.05;if(slow>(LITE?55:34)&&quality>(LITE===1?.75:.55)){quality*=.8;slow=16;seen=0;size();}}
     step(dt);sliding(dt);aim(dt);if(ch!==6)draw();labels();words();
   }
   back=()=>{last=0;quality=Math.min(quality,.7);size();};
