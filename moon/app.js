@@ -10,6 +10,25 @@ const NAMES=['New moon','Waxing crescent','First quarter','Waxing gibbous','Full
 const phase=e=>{e=mod(e,360);const q=Math.round(e/90);return Math.abs(e-q*90)<6.5?(q%4)*2:Math.floor(e/90)*2+1;};
 const pct=e=>Math.round((1-Math.cos(e*rad))/2*100);
 const dayText=e=>`Day ${Math.round(mod(e,360)/360*MONTH)} of about 29½`;
+/* Every new and full moon between two moments, and whether it brings an eclipse. From Meeus, Astronomical Algorithms, chapter 54.
+   Agrees with NASA's tables for 2021 to 2030. */
+function lineups(from,to){
+  const out=[],S=x=>Math.sin(x*rad),C=x=>Math.cos(x*rad);
+  for(let k=Math.floor((from/864e5+2440587.5-2451550.1)/29.530588861*2)/2-1;;k+=.5){
+    const full=k%1!==0,E=1-.002516*k/1236.85,M=2.5534+29.1053567*k,m=201.5643+385.81693528*k,F=160.7108+390.67050284*k,O=124.7746-1.56375588*k;
+    const t=(2451550.09766+29.530588861*k+(full?-.4065:-.4075)*S(m)+(full?.1727:.1721)*E*S(M)+.0161*S(2*m)-.0097*S(2*F)-2440587.5)*864e5-69e3;
+    if(t>to)return out;if(t<from)continue;
+    const f=F-.02665*S(O),P=.207*E*S(M)+.0024*E*S(2*M)-.0392*S(m)+.0116*S(2*m)-.0073*E*S(m+M)+.0067*E*S(m-M)+.0118*S(2*f);
+    const Q=5.2207-.0048*E*C(M)+.002*E*C(2*M)-.3299*C(m)-.006*E*C(m+M)+.0041*E*C(m-M);
+    const g=(P*C(f)+Q*S(f))*(1-.0048*Math.abs(C(f))),a=Math.abs(g),u=.0059+.0046*E*C(M)-.0182*C(m)+.0004*C(2*m)-.0005*C(M+m);
+    const kind=full?(a<.4678-u?'Total lunar eclipse':a<1.0128-u?'Partial lunar eclipse':a<1.575+u?'Faint lunar eclipse':'')
+      :a>=1.5433+u?'':a>=.9972?'Partial solar eclipse':u<0?'Total solar eclipse':u>.0047?'Ring solar eclipse':'Total or ring solar eclipse';
+    out.push({t,full,kind,north:g>0});
+  }
+}
+/* How the moon's tilted path is turned, seen from the line between sun and Earth: 90 or 270 when its crossing line points at the sun */
+function lean(ms){const T=(ms/864e5+2440587.5-2451545)/36525,M=(357.5291+35999.0503*T)*rad;
+  return 90+125.0445-1934.1363*T-(280.4665+36000.7698*T+1.9146*Math.sin(M)+.02*Math.sin(2*M));}
 /* Main terms from Meeus, good to about a degree. */
 function elongation(ms){
   const T=(ms/864e5+2440587.5-2451545)/36525,s=x=>Math.sin(x*rad);
@@ -32,9 +51,10 @@ const POSE=[
   {on:'zero',yaw:12,pitch:46,dist:innerWidth>760?13.5:16.5,off:[0,0,0]},
   {on:'zero',yaw:0,pitch:20,dist:12,off:[0,0,0]},
   {on:'zero',yaw:0,pitch:20,dist:12,off:[0,0,0]},
-  {on:'zero',yaw:-40,pitch:42,dist:22,off:[-9,0,0]}];
+  {on:'zero',yaw:-40,pitch:42,dist:22,off:[-9,0,0]},
+  {on:'zero',yaw:-25,pitch:27,dist:12,off:[-4.2,0,0]}];
 /* The order people see the chapters in. */
-const ORDER=[0,1,11,2,8,9,3,4,5,6,7,10],HASH=['start','lit','sky','shadow','sun','paths','photos','often','spin','north-south','today','year'];
+const ORDER=[0,1,11,2,8,9,3,4,12,5,6,7,10],HASH=['start','lit','sky','shadow','sun','paths','photos','often','spin','north-south','today','year','seasons'];
 const NIGHTSIDE={on:'zero',yaw:52,pitch:13,dist:7.6,off:[2,.1,0]};
 const LOOK=[ /* how the space scene is dressed in each chapter */
   {size:.62,tilt:0,face:0,shadow:0,ring:0,ray:0},
@@ -48,6 +68,7 @@ const LOOK=[ /* how the space scene is dressed in each chapter */
   {size:.95,tilt:0,face:0,shadow:0,ring:1,ray:0,flag:1},
   {size:.62,tilt:0,face:0,shadow:0,ring:0,ray:0},
   {size:.62,tilt:0,face:0,shadow:0,ring:0,ray:0},
+  {size:.45,tilt:0,face:0,shadow:0,ring:1,ray:0,orb:1},
   {size:.45,tilt:0,face:0,shadow:0,ring:1,ray:0,orb:1}].map(l=>({orb:0,flag:0,solar:0,globe:0,lines:0,crowd:0,...l}));
 const LUNAR={size:.32,tilt:1,shadow:1,solar:0,globe:0,lines:0,crowd:1};
 
@@ -98,7 +119,7 @@ const run=async()=>{
 
 async function start(maps){
   R3.shadowMap.enabled=!LITE;R3.shadowMap.type=THREE.PCFSoftShadowMap;R3.setClearColor(0x050507);R3.autoClear=false;
-  const space=makeSpace(maps),land=makeLand(maps),sunView=makeSunView(),tilt=makeTilt(maps,space),HOME=n=>n===2?'land':n===9?'tilt':'space';
+  const space=makeSpace(maps),land=makeLand(maps),sunView=makeSunView(),tilt=makeTilt(maps,space),seasons=makeSeasons(maps,space),HOME=n=>n===2?'land':n===9?'tilt':n===12?'seasons':'space';
   const cam=new THREE.PerspectiveCamera(40,1,.05,250),eyeCam=new THREE.PerspectiveCamera(20,1,.05,250),topCam=new THREE.OrthographicCamera(-6.6,6.6,6.6,-6.6,.1,60);
   cam.layers.enable(1);topCam.layers.enable(1);topCam.position.set(0,30,0);topCam.up.set(0,0,-1);topCam.lookAt(0,0,0);
   const g={...POSE[0],off:[...POSE[0].off]},c={yaw:g.yaw-35,pitch:g.pitch+8,dist:4.2,x:0,y:0,z:0};
@@ -108,7 +129,7 @@ async function start(maps){
   const wide=()=>innerWidth>760;
   function size(){
     W=stage.clientWidth||1;H=stage.clientHeight||1;Hv=clear();dpr=Math.min(devicePixelRatio||1,LITE>1?1:LITE?1.5:wide()?2:1.75)*quality;
-    R3.setPixelRatio(dpr);R3.setSize(W,H,false);space.px(dpr);land.px(dpr);tilt.px(dpr);
+    R3.setPixelRatio(dpr);R3.setSize(W,H,false);space.px(dpr);land.px(dpr);tilt.px(dpr);seasons.px(dpr);
     all('.pip').forEach(p=>{p.width=p.height=LITE?SMALL:Math.round(150*Math.min(2,devicePixelRatio||1));});
   }
   let quality=1;
@@ -225,7 +246,8 @@ async function start(maps){
     else{R3.setRenderTarget(null);R3.setViewport(0,0,px,px);R3.setScissor(0,0,px,px);R3.setScissorTest(true);}
     R3.clear();
     const amb=u.uAmb.value;
-    if(ch===9){if(world==='tilt')R3.render(tilt.scene,tilt.eye);else{tilt.fit(n/2,n,n,n,n);R3.render(tilt.scene,tilt.cam);}}
+    if(ch===12){let c2=seasons.side;if(eye){c2=seasons.far;c2.position.copy(cam.position);c2.quaternion.copy(cam.quaternion);c2.fov=46;c2.updateProjectionMatrix();}else seasons.fit(n/2,n,n,n,n);seasons.only(!eye);R3.render(seasons.scene,c2);}
+    else if(ch===9){if(world==='tilt')R3.render(tilt.scene,tilt.eye);else{tilt.fit(n/2,n,n,n,n);R3.render(tilt.scene,tilt.cam);}}
     else if(ch===5&&!lunar){sunView.set(0,0,0,time,1,2.5,0,0);R3.render(sunView.scene,sunView.cam);}
     else if(ch===4&&!sunny){sunPicture(1,2.5,0,0);R3.render(sunView.scene,sunView.cam);}
     else if(above){/* bigger bodies and no sunbeams, so it reads at this size */
@@ -257,12 +279,14 @@ async function start(maps){
     u.uFace.value=s.face*(1-clamp(s.k*2));u.uAmb.value=ch===8?.42:ch===9?.32:s.k>.5||ch===0||ch===10?.018:.075;
     space.update({...s,e:s.e*rad,turn:s.turn*rad,spin:ch===2?Hs+Math.PI:s.spin*rad,lean:s.lean*rad,slip:s.slip*rad,year:s.year*rad,ring:s.ring*(1-s.k),ray:s.ray*(1-s.k),shadow:s.shadow},time);
     if(ch===9)tilt.update(s.lat,time);
+    if(ch===12)seasons.update(mod(s.e,360)*rad,lean(T0+s.day*864e5)*rad,s.year*rad,hit(),time);
     inset();
     if(world==='tilt')tilt.fit((wide()?W-400:W)/2,wide()?W-440:W,Hv,W,H);
     if(s.k>.5){cam.layers.disable(1);}else cam.layers.enable(1);
     R3.clear();
     if(world==='land'){land.update(Hs,Hs-s.e*rad,s.e*rad,time,cam);R3.render(land.scene,cam);}
     else if(world==='tilt')R3.render(tilt.scene,tilt.cam);
+    else if(world==='seasons'){if(eye)seasons.fit((wide()?W-400:W)/2,wide()?W-440:W,Hv,W,H);seasons.only(eye);R3.render(seasons.scene,eye?seasons.side:cam);}
     else if(sunny){const half=(wide()?2.9:Math.max(2.3,1.9*Hv/W))*H/Hv;sunPicture(W/H,half,2*half/H*shift[0],-half*(H-Hv)/H);R3.render(sunView.scene,sunView.cam);}
     else R3.render(space.scene,cam);
   }
@@ -270,9 +294,9 @@ async function start(maps){
   /* ----- Labels ----- */
   const TOWNS=[['London',52],['Mumbai',19],['Sydney',-34]];
   const tag=n=>{const d=document.createElement('div');d.className='tag';d.innerHTML=`<b></b>`;d.firstChild.textContent=n;$('tags').append(d);return d;};
-  const tags={sun:tag('Sun'),earth:tag('Earth'),shadow:tag('Earth’s shadow'),east:tag('East'),south:tag('South'),moonsh:tag('Moon’s shadow'),same:tag('Same moon'),city:tag(''),night:tag('All of this half sees it'),west:tag('West'),lsun:tag('Sun'),lmoon:tag('Moon')};
+  const tags={sun:tag('Sun'),earth:tag('Earth'),shadow:tag('Earth’s shadow'),east:tag('East'),south:tag('South'),moonsh:tag('Moon’s shadow'),same:tag('Same moon'),side:tag('← Sun'),city:tag(''),night:tag('All of this half sees it'),west:tag('West'),lsun:tag('Sun'),lmoon:tag('Moon')};
   function put(el,x,y,z,dy,show,clampX){
-    if(show){q.set(x,y,z).project(world==='tilt'?tilt.cam:cam);if(q.z>1)show=false;}
+    if(show){q.set(x,y,z).project(world==='tilt'?tilt.cam:world==='seasons'&&eye?seasons.side:cam);if(q.z>1)show=false;}
     el.style.display=show?'':'none';if(!show)return;
     let px=(q.x+1)/2*W,py=(1-q.y)/2*H+dy;const max=wide()?W-440:W-30;
     if(clampX){px=Math.max(34,px);if(px>max)show=false;}else if(px<20||px>max+10||py<50||py>Hv-24)show=false;
@@ -291,6 +315,9 @@ async function start(maps){
     put(tags.east,-5.6,0,0,4,ld);put(tags.south,0,0,-6.1,-26,ld);put(tags.west,5.6,0,0,4,ld);
     const S=land.sun.position,M=land.moon.position;
     put(tags.lsun,S.x,S.y,S.z,reach(S,.52)+6,ld&&S.y>.9);put(tags.lmoon,M.x,M.y,M.z,reach(M,.62)+6,ld&&M.y>.9);
+    if(world==='seasons'){const o=eye?1:0;
+      put(tags.earth,0,o?-.34:0,0,o?4:reach(v.set(0,0,0),.3)+4,true);put(tags.sun,-4.2,0,0,reach(v.set(-4.2,0,0),.65)+3,!o,true);
+      put(tags.side,-2.3,0,0,-26,!!o,true);put(tags.shadow,1.35,-.3,0,4,!!o);}
     const on=world==='tilt',t=on&&dragged?TOWNS.find(x=>Math.abs(x[1]-s.lat)<4):null;
     tilt.at(tilt.MX,-1.03,-3,b);put(tags.same,b.x,b.y,b.z,0,on);
     if(t)say(tags.city.firstChild,t[0]);tilt.at(-.6*Math.cos(s.lat*rad),.72*Math.sin(s.lat*rad),1,b);put(tags.city,b.x,b.y,b.z,-10,!!t);
@@ -314,8 +341,8 @@ async function start(maps){
     const left=ch===4?sunView.visible(...cross()):1;
     const h=sec.querySelector('[data-name]');if(h)say(h,left<=.002?'Total solar eclipse':left<.985?'Partial solar eclipse':name);
     const d=sec.querySelector('[data-day]');if(d)say(d,dayText(e));
-    const p=sec.querySelector('[data-pip]');if(p)say(p,ch===9?(eye?'Where they’re standing':'What they see'):ch===2?'Seen from above':ch===5?(lunar?'What they all see':'What people on the line see'):eye?'Where the moon is':'What you see from Earth');
-    const y=sec.querySelector('[data-eye]');if(y)say(y,eye?'Back to space':'Stand on Earth');
+    const p=sec.querySelector('[data-pip]');if(p)say(p,ch===12?(eye?'The whole year':'Side-on, sun to the left'):ch===9?(eye?'Where they’re standing':'What they see'):ch===2?'Seen from above':ch===5?(lunar?'What they all see':'What people on the line see'):eye?'Where the moon is':'What you see from Earth');
+    const y=sec.querySelector('[data-eye]');if(y)say(y,ch===12?(eye?'See the whole year':'See it side-on'):eye?'Back to space':'Stand on Earth');
     if(ch===1){say($('lit1'),`${pct(e)}% of the side we see is lit`);slide($('d1'),e/360*29.5,`${dayText(e)}, ${name}`);}
     if(ch===3){
       const side=space.moon.position.x>0;
@@ -342,6 +369,15 @@ async function start(maps){
       say($('date11'),d.toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}));
       slide($('d11'),s.day,`${$('date11').textContent}, ${name}`);
       say($('cap11'),`${pct(e)}% lit. ${full===0?'No full moons yet':full===1?'1 full moon so far':full+' full moons so far'}.`);
+    }
+    if(ch===12){
+      const x=close(),near=Math.abs(x.t-now12())<1.7*864e5,up=Math.abs(Math.sin(lean(now12())*rad))>.95;
+      say($('date12'),new Date(now12()).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}));
+      say(sec.querySelector('[data-name]'),near?x.kind||(x.full?'Full moon, no eclipse':'New moon, no eclipse'):up?'Eclipse season':'No eclipse possible');
+      say($('cap12'),near?(x.kind?(x.full?'The moon goes through Earth’s shadow.':'The moon’s shadow lands on Earth.')
+          :x.full?`The moon passes ${x.north?'above':'below'} Earth’s shadow.`:`The moon’s shadow passes ${x.north?'above':'below'} Earth.`)
+        :up?'The orange line points at the sun, so the next new or full moon can line up.':'The orange line points away from the sun.');
+      slide($('d12'),s.day,`${$('date12').textContent}, ${sec.querySelector('[data-name]').textContent}`);
     }
     if(ch===8){
       const c=Math.cos(s.slip*rad);
@@ -385,7 +421,7 @@ async function start(maps){
       all('#moons button').forEach((x,i)=>x.setAttribute('aria-pressed',i===ph));
       slide($('t2'),s.t,clock(s.t));
     }
-    all('.play').forEach(x=>x.id!=='play5'&&x.id!=='play8'&&say(x,play&&play!=='spin'?'Pause':x.id==='play2'?'Play a day':x.id==='play9'?'Travel':(ch===11?'Play the year':'Play a month')));
+    all('.play').forEach(x=>x.id!=='play5'&&x.id!=='play8'&&say(x,play&&play!=='spin'?'Pause':x.id==='play2'?'Play a day':x.id==='play9'?'Travel':(ch===11||ch===12?'Play the year':'Play a month')));
   }
   const TIPS=['Lost in the sun’s glare. Look for a thin crescent in the west after sunset in a day or two.',
     'Look west after sunset. The bright edge points toward where the sun went down.',
@@ -406,6 +442,13 @@ async function start(maps){
 
   /* A year of real dates, starting today */
   const T0=Date.now(),E0=elongation(T0);
+  /* A year of new and full moons, for the eclipse scene */
+  const YEAR=lineups(T0-20*864e5,T0+385*864e5),now12=()=>T0+s.day*864e5;
+  const close=()=>YEAR.reduce((a,b)=>Math.abs(b.t-now12())<Math.abs(a.t-now12())?b:a);
+  const hit=()=>{const x=close();return x.kind?clamp(1.6-Math.abs(x.t-now12())/864e5):0;};
+  {const L=YEAR.filter(x=>x.t>=T0&&x.t<=T0+365*864e5),n=L.filter(x=>x.kind).length;
+   $('marks').innerHTML=L.map(x=>`<i${x.kind?' class="on"':''} style="left:${((x.t-T0)/864e5/3.65).toFixed(2)}%"></i>`).join('');
+   say($('count12'),`${L.length} new and full moons in the next year. ${n} bring an eclipse somewhere, shown in orange.`);}
   const turns=d=>{const n=E0+d*360/MONTH,k=near(n,elongation(T0+d*864e5));return Math.max(0,Math.floor((k-180)/360)-Math.floor((E0-180)/360));};
 
   /* ----- Moving the moon and the clock ----- */
@@ -425,6 +468,11 @@ async function start(maps){
       }
       if(play==='walk'){s.walk+=dt*.42;s.lat=9+43*Math.cos(s.walk);}
       if(play==='day')s.t=mod(s.t+dt*1.7,24);
+    }
+    if(ch===12&&!glide){
+      /* Slow down at each new and full moon, and more when it's an eclipse */
+      if(play==='seasons'){const x=close(),d=Math.abs(x.t-now12())/864e5;s.day+=dt*5*(d<1.5?(x.kind?.14:.4):1);if(s.day>=365)s.day=0;}
+      s.e=elongation(now12());s.year=s.day*360/365.25;
     }
     if(ch===11&&!glide){
       if(play==='year'){s.day+=dt*365.25/80;if(s.day>=365)s.day=0;}
@@ -451,6 +499,7 @@ async function start(maps){
 
   /* ----- Chapters ----- */
   function setEye(n){
+    if(ch===12){if(busy)return;busy=true;fade.style.opacity=1;setTimeout(()=>{eye=n;fade.style.opacity=0;busy=false;},calm?0:300);return;}
     if(ch===9){if(busy)return;busy=true;fade.style.opacity=1;setTimeout(()=>{eye=n;stand(n);fade.style.opacity=0;busy=false;},calm?0:450);return;}
     if(ch!==4){eye=n;also({k:n},1500);return;}
     if(busy)return;busy=true;fade.style.opacity=1;setTimeout(()=>{eye=n;sunny=!!n;fade.style.opacity=0;busy=false;},calm?0:450);
@@ -473,8 +522,9 @@ async function start(maps){
     if(n===3){eclipse=false;pressMonth();s.turn=180;to({e:near(s.e,48)},1500);}
     if(n===4){month(true);also({spin:near(s.spin,162)},1600);}/* Africa toward the sun, so the shadow shows on land */
     if(n===5)crowd(false);
-    s.year=near(0,s.year);if(n!==11)also({year:0},1300);
+    s.year=near(0,s.year);if(n!==11&&n!==12)also({year:0},1300);
     if(n===11){const i=extra.findIndex(x=>x.k==='year');if(i>=0)extra.splice(i,1);s.day=0;s.year=0;to({e:near(s.e,E0)},1000);play=calm?'':'year';}
+    if(n===12){const i=extra.findIndex(x=>x.k==='year');if(i>=0)extra.splice(i,1);glide=null;s.day=0;s.year=0;play=calm?'':'seasons';}
     if(n===8){to({e:near(s.e,60)},1200);play=calm?'':'month';}
     if(n===9){stand(0);s.lat=52;s.walk=0;s.e=52;play=calm?'':'walk';}
     if(n===10){$('dn').value=0;to({e:near(s.e,today())},2200);}
@@ -489,7 +539,7 @@ async function start(maps){
       Object.assign(c,{yaw:g.yaw+(n===2?38:-20),pitch:g.pitch+(n===2?24:16),dist:g.dist*(n===2?1.7:.6),x:g.off[0],y:g.off[1],z:g.off[2]});
       if(calm)first=true;fade.style.opacity=0;busy=false;},480);
   }
-  const dots=['','Half is always lit','When the moon is up','Not Earth’s shadow','Solar eclipse','Who sees an eclipse','Real photos','How often eclipses happen','Why we see one side','From north and south','Tonight’s moon','A year around the sun'];
+  const dots=['','Half is always lit','When the moon is up','Not Earth’s shadow','Solar eclipse','Who sees an eclipse','Real photos','How often eclipses happen','Why we see one side','From north and south','Tonight’s moon','A year around the sun','Why eclipses are rare'];
   $('dots').innerHTML=ORDER.slice(1).map(n=>`<button aria-label="${dots[n]}" title="${dots[n]}" data-n="${n}"></button>`).join('');
   $('dots').addEventListener('click',ev=>{const x=ev.target.closest('button');if(x)go(+x.dataset.n);});
   $('start').addEventListener('click',()=>go(1));
@@ -500,7 +550,7 @@ async function start(maps){
   for(const id of['d1','d3','d4'])$(id).addEventListener('input',ev=>{hold();dragged=true;s.e=mod(ev.target.value/29.5*360,360);});
   $('t2').addEventListener('input',ev=>{hold();s.t=+ev.target.value;});
   $('dn').addEventListener('input',()=>to({e:near(s.e,today())},350));
-  for(const[id,m]of[['play1','month'],['play2','day'],['play3','month'],['play4','month'],['play8','month'],['play9','walk'],['play11','year']])$(id).addEventListener('click',()=>{const was=play;hold();play=was?'':m;if(play==='walk')s.walk=Math.acos(clamp((s.lat-9)/43,-1,1));});
+  for(const[id,m]of[['play1','month'],['play2','day'],['play3','month'],['play4','month'],['play8','month'],['play9','walk'],['play11','year'],['play12','seasons']])$(id).addEventListener('click',()=>{const was=play;hold();play=was?'':m;if(play==='walk')s.walk=Math.acos(clamp((s.lat-9)/43,-1,1));});
   all('[data-eye]').forEach(x=>x.addEventListener('click',()=>setEye(1-eye)));
   const lit=(e,r)=>{const t=e<=180?1:0,k=Math.cos(e*rad);return`M0 ${-r}A${r} ${r} 0 0 ${t} 0 ${r}A${(r*Math.abs(k)).toFixed(2)} ${r} 0 0 ${k>0?1-t:t} 0 ${-r}Z`;};
   $('moons').innerHTML=NAMES.map((n,i)=>`<button aria-label="${n}" title="${n}" data-e="${i*45}"><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="10" fill="#45413a"/>${i?`<path d="${lit(i*45,10)}" fill="#f3ecdc"/>`:''}</svg></button>`).join('');
@@ -517,6 +567,7 @@ async function start(maps){
   $('play5').addEventListener('click',()=>{play=play==='track'?'':'track';if(play&&s.head>=1)s.head=0;});
   all('[data-free]').forEach(x=>x.addEventListener('click',()=>{free=!!+x.dataset.free;if(!free){s.slip=near(0,s.slip);also({slip:0},900);}else{const i=extra.findIndex(y=>y.k==='slip');if(i>=0)extra.splice(i,1);if(calm)s.e=mod(s.e+150,360);else play='month';}}));
   $('d11').addEventListener('input',ev=>{hold();s.day=+ev.target.value;});
+  $('d12').addEventListener('input',ev=>{hold();s.day=+ev.target.value;});
   $('d9').addEventListener('input',ev=>{const i=extra.findIndex(y=>y.k==='lat');if(i>=0)extra.splice(i,1);hold();s.lat=-ev.target.value;});
   all('[data-lat]').forEach(x=>x.addEventListener('click',()=>{hold();also({lat:+x.dataset.lat},1300);}));
   /* Real photos, laid over the 3D scene. -1 puts them away. */
@@ -555,7 +606,7 @@ async function start(maps){
     const o=pts.get(ev.pointerId);pts.set(ev.pointerId,p);
     if(mode==='moon')pull(...p);
     if(mode==='walk')stroll(...p);
-    if(mode==='look'&&s.k<.5&&!sunny){rate=9;flick=[p[0]-o[0],p[1]-o[1],ev.timeStamp];look(...flick);}
+    if(mode==='look'&&s.k<.5&&!sunny&&!(ch===12&&eye)){rate=9;flick=[p[0]-o[0],p[1]-o[1],ev.timeStamp];look(...flick);}
     if(mode==='pinch'&&pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);zoom(pinch/d);pinch=d;}
   });
   const zoom=f=>{rate=9;const m=(ch===5&&lunar?NIGHTSIDE:POSE[ch]).dist;g.dist=clamp(g.dist*f,m*.5,m*1.6);};
