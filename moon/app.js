@@ -496,7 +496,17 @@ async function start(maps){
   const to=(goal,ms=900)=>{glide=calm||!ms?null:{from:{},goal,t:0,ms};if(!glide)Object.assign(s,goal);else for(const k in goal)glide.from[k]=s[k];};
   const extra=[];/* glides that run beside the main one */
   const also=(goal,ms)=>{if(calm){Object.assign(s,goal);return;}for(const k in goal){const i=extra.findIndex(x=>x.k===k);if(i>=0)extra.splice(i,1);extra.push({k,from:s[k],to:goal[k],t:0,ms});}};
+  /* On the first screen, a hand swipes and the scene turns with it, until someone drags for themselves */
+  let looked=false,sway=0;
+  const hint=$('hint'),seenIt=()=>{looked=true;hint.classList.remove('on');};
+  function invite(dt){
+    const on=ch===0&&!looked;hint.classList.toggle('on',on);if(!on)return;
+    q.copy(space.moon.position).project(cam);hint.style.transform=`translate(${((q.x+1)/2*W).toFixed(1)}px,${((1-q.y)/2*H).toFixed(1)}px)`;
+    if(calm)return;
+    sway+=dt;const k=Math.sin(Math.max(0,sway-.8)*1.5);g.yaw=POSE[0].yaw+13-k*12;/* off centre, to keep Earth clear of the title */rate=6;hint.firstElementChild.style.transform=`translateX(${(k*46).toFixed(1)}px)`;
+  }
   function step(dt){
+    invite(dt);
     const ease=x=>x*x*(3-2*x);
     if(glide){glide.t+=dt*1e3;const k=ease(clamp(glide.t/glide.ms));for(const n in glide.goal)s[n]=glide.from[n]+(glide.goal[n]-glide.from[n])*k;if(glide.t>=glide.ms)glide=null;}
     for(let i=extra.length;i--;){const x=extra[i];x.t+=dt*1e3;const k=clamp(x.t/x.ms);s[x.k]=x.from+(x.to-x.from)*ease(k);if(k>=1)extra.splice(i,1);}
@@ -651,10 +661,10 @@ async function start(maps){
     const o=pts.get(ev.pointerId);pts.set(ev.pointerId,p);
     if(mode==='moon')pull(...p);
     if(mode==='walk')stroll(...p);
-    if(mode==='look'&&s.k<.5&&!sunny&&!(ch===12&&eye)){rate=9;flick=[p[0]-o[0],p[1]-o[1],ev.timeStamp];look(...flick);}
+    if(mode==='look'&&s.k<.5&&!sunny&&!(ch===12&&eye)){seenIt();rate=9;flick=[p[0]-o[0],p[1]-o[1],ev.timeStamp];look(...flick);}
     if(mode==='pinch'&&pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);zoom(pinch/d);pinch=d;}
   });
-  const zoom=f=>{rate=9;const m=(ch===5&&lunar?NIGHTSIDE:POSE[ch]).dist;g.dist=clamp(g.dist*f,m*.5,m*1.6);};
+  const zoom=f=>{seenIt();rate=9;const m=(ch===5&&lunar?NIGHTSIDE:POSE[ch]).dist;g.dist=clamp(g.dist*f,m*.5,m*1.6);};
   for(const n of['pointerup','pointercancel'])gl.addEventListener(n,ev=>{pts.delete(ev.pointerId);if(pts.size===1&&mode==='pinch')mode='look';
     if(!pts.size){if(mode==='look'&&n==='pointerup'&&!calm&&ev.timeStamp-flick[2]<60){rate=3.2;look(flick[0]*6,flick[1]*4);}mode='';gl.classList.remove('on');}});
   gl.addEventListener('wheel',ev=>{ev.preventDefault();zoom(Math.exp(clamp(ev.deltaY,-120,120)*.0012));},{passive:false});
