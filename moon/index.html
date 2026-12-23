@@ -123,6 +123,11 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
 
 #handle{display:none}
 
+#ch12 .cap{min-height:2.7em}
+#marks{position:relative;height:14px;margin:-.35rem 13px 0}
+#marks i{position:absolute;top:4px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--line)}
+#marks .on{top:0;width:14px;height:14px;margin-left:-7px;background:var(--accent)}
+
 /* The opening has no box: just the title over the scene. */
 .intro #panel{right:auto;left:1.5rem;top:auto;bottom:clamp(1.5rem,7vh,4.5rem);transform:none;width:min(34rem,calc(100% - 3rem));background:none}
 .intro #body{padding:0;overflow:visible}
@@ -143,7 +148,7 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
   .low #body section>:not(h2,.seg,.ctl,.view){display:none}
   .low #body{overflow:hidden;touch-action:none;animation:low .25s}
   .low #body h2,.low #ch2 h2{font-size:1.05rem}
-  .low .day{display:none}
+  .low .day,.low #count12{display:none}
   .low .view,.low #ch2 .view{position:absolute;left:0;bottom:100%;margin:0;padding:.7rem .8rem;grid-template-columns:4.6rem auto;gap:.6rem;pointer-events:none;text-shadow:0 0 6px #000,0 0 2px #000}
   .low .view p:not([data-pip]){display:none}
   .low .view canvas{border:1px solid #fff3}
@@ -318,14 +323,27 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
         </div>
         <details><summary>Why 29½ days, not 27.3?</summary><p>The moon takes 27.3 days to go around Earth. In that time Earth has moved along its own path, so the moon needs about two more days to line up with the sun again. That makes 29½ days from one full moon to the next. The dates and phases here are real, starting today. Sizes and distances are not to scale: the sun is really about 390 times farther away than the moon.</p></details>
       </section>
+
+      <section id="ch12" hidden>
+        <h2>Why most months have no eclipse</h2>
+        <p>The moon’s path is tilted, so it usually passes above or below the line from the sun to Earth. The path leans the same way all year, so its orange crossing line points at the sun only about twice a year. That’s when eclipses happen.</p>
+        <div class="view"><canvas class="pip"></canvas><div><p class="small" data-pip></p><h3 data-name></h3><p class="cap" id="cap12"></p></div></div>
+        <div class="ctl">
+          <div class="row two"><button class="play" id="play12">Pause</button><button data-eye></button></div>
+          <label for="d12" id="date12"></label>
+          <div><input type="range" id="d12" min="0" max="365" step="0.1" value="0"><div id="marks" aria-hidden="true"></div></div>
+          <p class="small" id="count12"></p>
+        </div>
+        <details><summary>Does the moon’s path change?</summary><p>Only slowly. The faint rings show it at other times of year, leaning the same way. That direction swings right round once in 18.6 years, so eclipse dates creep about 19 days earlier each year. The dates here are real, starting today. The tilt is really 5 degrees and is drawn at about 30, and sizes and distances are not to scale. A “faint” lunar eclipse only touches the pale outer part of Earth’s shadow and is easy to miss.</p></details>
+      </section>
     </div>
     <nav aria-label="Chapters"><button id="back">Back</button><div id="dots"></div><button id="next" class="go">Next</button></nav>
   </main>
 </div>
 <script src="three.min.js?v=1" defer></script>
 <script src="maps.js?v=1" defer></script>
-<script src="scenes.js?v=5" defer></script>
+<script src="scenes.js?v=6" defer></script>
 <script src="tracks.js?v=1" defer></script>
-<script src="app.js?v=7" defer></script>
+<script src="app.js?v=8" defer></script>
 </body>
 </html>

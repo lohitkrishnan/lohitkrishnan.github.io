@@ -59,8 +59,8 @@ function stars(radius,n){
 
 /* One moon shader for every view: real relief, optional orange highlight, Earth's shadow. */
 function moonMaterial(T){
-  return shader({transparent:true,uniforms:{map:u(T.moon),rel:u(T.moonN),uSun:u(new THREE.Vector3(-1,0,0)),uFace:u(0),uShadow:u(0),uAmb:u(.02),uFlat:u(.6),uDay:u(0),uO:u(1)},
-  vertexShader:VERT,fragmentShader:`uniform sampler2D map,rel;uniform vec3 uSun;uniform float uFace,uShadow,uAmb,uFlat,uDay,uO;varying vec2 vUv;varying vec3 vN,vW,vO;uniform mat4 modelMatrix;
+  return shader({transparent:true,uniforms:{map:u(T.moon),rel:u(T.moonN),uSun:u(new THREE.Vector3(-1,0,0)),uFace:u(0),uShadow:u(0),uAmb:u(.02),uFlat:u(.6),uDay:u(0),uO:u(1),uEarth:u(1)},
+  vertexShader:VERT,fragmentShader:`uniform sampler2D map,rel;uniform vec3 uSun;uniform float uFace,uShadow,uAmb,uFlat,uDay,uO,uEarth;varying vec2 vUv;varying vec3 vN,vW,vO;uniform mat4 modelMatrix;
   void main(){
    vec3 o=normalize(vO),e=normalize(cross(vec3(0.,1.,0.),o)+1e-5),n=cross(o,e);
    vec2 s=(texture2D(rel,vUv).xy-.502)*1.;
@@ -70,7 +70,7 @@ function moonMaterial(T){
    vec3 c=texture2D(map,vUv).rgb;c=pow(c,vec3(1.45))*1.55;
    vec3 col=c*lit;
    if(uShadow>0.&&vW.x>0.){
-     float r=length(vW.yz),ru=1.-.03*vW.x,k=1.-smoothstep(ru-.05,ru+.03,r);
+     float r=length(vW.yz)/uEarth,ru=1.-.03*vW.x,k=1.-smoothstep(ru-.05,ru+.03,r);
      float deep=1.-smoothstep(0.,ru,r);
      col=mix(col*mix(1.,smoothstep(ru,ru+.5,r)*.5+.5,uShadow),c*lit*mix(vec3(.75,.27,.12),vec3(.42,.11,.05),deep),k*uShadow);
    }
@@ -205,7 +205,7 @@ self.makeSpace=T=>{
 
   const at=(e,turn,tilt,out=new THREE.Vector3())=>out.set(-R*Math.cos(e),tilt*TILT*Math.cos(e-turn),R*Math.sin(e));
   moon.add(flag);
-  return{scene:S,tracks,moon,moonM,earth,air,rays,pin,at,R,
+  return{scene:S,sun,tracks,moon,moonM,earth,air,rays,pin,at,R,
     /* s: e, turn, size, tilt, face, shadow, ray, spin (all smoothed by the app) */
     update(s,time){
       at(s.e,s.turn,s.tilt,moon.position).multiplyScalar(1-.52*s.orb);ring.scale.setScalar(1-.52*s.orb);
@@ -318,6 +318,56 @@ self.makeTilt=(T,space)=>{
     },
     /* Fit the globe and the moon into the clear part of the picture: `mid` is its middle, w and h its size, H the full height, all in pixels */
     fit(mid,w,h,W,H){const k=Math.min(w/4.35,h/2.95),x=-1.3;cam.left=x-mid/k;cam.right=x+(W-mid)/k;cam.top=h/2/k;cam.bottom=(h/2-H)/k;cam.updateProjectionMatrix();cam.updateMatrixWorld();}};
+};
+
+/* ---------- Why most months have no eclipse ----------
+   As in space, the sun stays toward -x of Earth and the camera goes round instead.
+   The moon's path is a tilted ring whose crossing line keeps pointing the same way among the stars. */
+self.makeSeasons=(T,space)=>{
+  const S=new THREE.Scene(),P=4.2,R=1.7,A=1,BALL=.3,D=Math.PI/180;
+  const sky=stars(90,3500);S.add(sky);
+  const sun=space.sun.clone();sun.scale.setScalar(.36);sun.position.set(-P,0,0);S.add(sun);
+  const earth=new THREE.Mesh(space.earth.geometry,space.earth.material),air=new THREE.Mesh(space.air.geometry,space.air.material);earth.scale.setScalar(BALL);air.scale.setScalar(BALL);S.add(earth,air);
+  const moonM=moonMaterial(T);moonM.uniforms.uAmb.value=.16;moonM.uniforms.uEarth.value=BALL;moonM.uniforms.uShadow.value=1;
+  const moon=new THREE.Mesh(new THREE.SphereGeometry(.14,48,32),moonM);S.add(moon);
+  const see=(c,o)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,side:THREE.DoubleSide,depthWrite:false});
+  /* Earth's path, and the flat sheet it lies in */
+  const path=new THREE.Mesh(new THREE.TorusGeometry(P,.014,6,200),see(0xcfc6b8,.5));path.rotation.x=Math.PI/2;path.position.x=-P;S.add(path);
+  const sheet=new THREE.Mesh(new THREE.CircleGeometry(P+R+.25,96),see(0x5f7dff,.09));sheet.rotation.x=-Math.PI/2;sheet.position.x=-P;S.add(sheet);
+  /* The moon's path: bright above the sheet, blue below it */
+  const n=160,pos=[],ix=[],W=.022;
+  for(let i=0;i<=n;i++){const e=i/n*2*Math.PI;for(const w of[R-W,R+W])pos.push(-w*Math.cos(e),A*Math.cos(e)*w/R,w*Math.sin(e));if(i<n){const j=2*i;ix.push(j,j+1,j+2,j+1,j+3,j+2);}}
+  const loop=new THREE.BufferGeometry();loop.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));loop.setIndex(ix);
+  const fan=[0,0,0],fx=[];for(let i=0;i<=n;i++){const e=i/n*2*Math.PI;fan.push(-R*Math.cos(e),A*Math.cos(e),R*Math.sin(e));if(i)fx.push(0,i,i+1);}
+  const disc=new THREE.BufferGeometry();disc.setAttribute('position',new THREE.Float32BufferAttribute(fan,3));disc.setIndex(fx);
+  const loopM=()=>shader({side:THREE.DoubleSide,transparent:true,depthWrite:false,uniforms:{uO:u(1)},vertexShader:`varying float vY;void main(){vY=position.y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`uniform float uO;varying float vY;void main(){gl_FragColor=vec4(mix(vec3(.42,.56,1.),vec3(1.,.95,.84),smoothstep(-.06,.06,vY)),uO);}`});
+  const bar=new THREE.CylinderGeometry(.016,.016,2*R*1.16,8);bar.rotateX(Math.PI/2);
+  const orbit=new THREE.Group(),barM=see(0xffa500,1);orbit.add(new THREE.Mesh(loop,loopM()),new THREE.Mesh(disc,see(0xfff0d0,.1)),new THREE.Mesh(bar,barM));S.add(orbit);
+  /* The same path at other times of year, to show that its lean never turns */
+  const ghosts=[...Array(5)].map((_,i)=>{const g=new THREE.Group(),m=loopM(),b=see(0xffa500,.3);g.add(new THREE.Mesh(loop,m),new THREE.Mesh(bar,b));S.add(g);return{g,m,b,a:(i+1)*60*D};});
+  /* Shadows: Earth's, and the moon's when it is on the sun's side */
+  const shade=(r0,r1,len)=>{const g=new THREE.CylinderGeometry(r1,r0,len,40,1,true);g.rotateZ(-Math.PI/2);g.translate(len/2,0,0);const o=new THREE.Mesh(g,see(0x7f93ff,.26));S.add(o);return o;};
+  const dark=shade(BALL,BALL*.8,2.5),thin=shade(.13,.04,1.95);
+  const side=new THREE.OrthographicCamera(-2.6,2.6,2.6,-2.6,.1,60);side.position.set(0,0,30);
+  const far=new THREE.PerspectiveCamera(40,1,.05,250);
+  return{scene:S,side,far,/* the side view shows only this month's path */only(v){for(const h of ghosts)h.g.visible=!v;path.visible=!v;},px(k){sky.material.uniforms.uPx.value=k;},
+    /* e and turn as in space, both in radians; hit is 0 to 1 while an eclipse is on */
+    update(e,turn,year,hit,time){
+      moon.position.set(-R*Math.cos(e),A*Math.cos(e-turn),R*Math.sin(e));moon.rotation.y=e;orbit.rotation.y=turn;sky.rotation.y=-year;
+      earth.rotation.y=space.earth.rotation.y;moonM.uniforms.uShadow.value=1;
+      for(const h of ghosts){h.g.position.set(-P+P*Math.cos(h.a),0,-P*Math.sin(h.a));h.g.rotation.y=turn;h.m.uniforms.uO.value=.3;}
+      /* How squarely the crossing line points at the sun */
+      const line=Math.abs(Math.sin(turn));barM.opacity=.35+.65*Math.max(0,(line-.9)/.1);
+      thin.position.copy(moon.position);thin.visible=moon.position.x<-R*.55;
+      const near=Math.max(0,(Math.abs(moon.position.x)/R-.8)/.2);
+      thin.material.opacity=.15+.3*near;dark.material.opacity=.24;
+      for(const o of[thin,dark])o.material.color.set(0x7f93ff);
+      if(hit>0)(e>Math.PI/2&&e<Math.PI*1.5?dark:thin).material.color.lerp(new THREE.Color(0xffa500),hit);
+      sky.material.uniforms.uT.value=time;
+    },
+    /* Side-on, filling the clear part of the picture */
+    fit(mid,w,h,W,H){const k=Math.min(w/4.7,h/2.9);side.left=-mid/k;side.right=(W-mid)/k;side.top=h/2/k;side.bottom=(h/2-H)/k;side.updateProjectionMatrix();side.updateMatrixWorld();}};
 };
 
 /* ---------- The island ---------- */
