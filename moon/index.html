@@ -293,12 +293,12 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
       </section>
 
       <section id="ch9" hidden>
-        <h2>Same moon, tipped over</h2>
-        <p>Everyone sees the same face. But people in the south stand the other way up from people in the north, so their moon is turned round.</p>
+        <h2>It’s you who tips, not the moon</h2>
+        <p>Earth is round, so “up” points a different way in each place. The orange frame is what the person sees. As they travel, the frame turns with them and the moon stays as it is.</p>
         <div class="seg" style="margin-top:.8rem" role="group" aria-label="Place"><button data-lat="52" aria-pressed="true">London</button><button data-lat="19" aria-pressed="false">Mumbai</button><button data-lat="-34" aria-pressed="false">Sydney</button></div>
-        <p id="cap9" style="min-height:3em"></p>
-        <div class="ctl"><label for="d9" id="lat9" class="small"></label><input type="range" id="d9" min="-65" max="65" step="1" value="-52"><div class="ends"><span>North</span><span>Equator</span><span>South</span></div></div>
-        <details><summary>About this scene</summary><p>This is a young crescent low in the west after sunset. The exact tilt also changes through the year, which isn’t shown. When the moon is at its highest, someone in Sydney sees it upside down compared with someone in London.</p></details>
+        <div class="view"><canvas class="pip"></canvas><div><p class="small" data-pip></p><h3 data-name></h3><p class="cap" id="cap9"></p></div></div>
+        <div class="ctl"><div class="row two"><button class="play" id="play9">Pause</button><button data-eye></button></div><label for="d9" id="lat9" class="small"></label><input type="range" id="d9" min="-65" max="65" step="1" value="-52"><div class="ends"><span>North</span><span>Equator</span><span>South</span></div></div>
+        <details><summary>About this scene</summary><p>Tilt your head to the left and the moon seems to tip to the right. Travelling does the same thing. This is a young crescent low in the west in the evening, and we’re looking the same way as the person, with north at the top. The exact tilt also changes through the year, which isn’t shown. When the moon is at its highest, someone in Sydney sees it upside down compared with someone in London.</p></details>
       </section>
 
       <section id="ch10" hidden>
@@ -324,8 +324,8 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
 </div>
 <script src="three.min.js?v=1" defer></script>
 <script src="maps.js?v=1" defer></script>
-<script src="scenes.js?v=4" defer></script>
+<script src="scenes.js?v=5" defer></script>
 <script src="tracks.js?v=1" defer></script>
-<script src="app.js?v=6" defer></script>
+<script src="app.js?v=7" defer></script>
 </body>
 </html>

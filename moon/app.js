@@ -51,7 +51,7 @@ const LOOK=[ /* how the space scene is dressed in each chapter */
   {size:.45,tilt:0,face:0,shadow:0,ring:1,ray:0,orb:1}].map(l=>({orb:0,flag:0,solar:0,globe:0,lines:0,crowd:0,...l}));
 const LUNAR={size:.32,tilt:1,shadow:1,solar:0,globe:0,lines:0,crowd:1};
 
-const s={e:78,t:9,turn:180,k:0,spin:200,lean:0,orb:0,year:0,day:0,slip:0,flag:0,roll:0,lat:52,track:0,head:0,dim:0,all:false,...LOOK[0]};
+const s={e:78,t:9,turn:180,k:0,spin:200,lean:0,orb:0,year:0,day:0,walk:0,slip:0,flag:0,roll:0,lat:52,track:0,head:0,dim:0,all:false,...LOOK[0]};
 let ch=0,eye=0,play=calm?'':'spin',stopAt=null,glide=null,eclipse=false,sunny=false,lunar=false,free=false,lastE=0,faced=-1,dragged=false,rate=2,time=0,world='space',busy=false;
 const SMALL=192;/* pixels across the small view on phones */
 const stage=$('stage'),gl=$('gl'),fade=$('fade');
@@ -98,7 +98,7 @@ const run=async()=>{
 
 async function start(maps){
   R3.shadowMap.enabled=!LITE;R3.shadowMap.type=THREE.PCFSoftShadowMap;R3.setClearColor(0x050507);R3.autoClear=false;
-  const space=makeSpace(maps),land=makeLand(maps),sunView=makeSunView();
+  const space=makeSpace(maps),land=makeLand(maps),sunView=makeSunView(),tilt=makeTilt(maps,space),HOME=n=>n===2?'land':n===9?'tilt':'space';
   const cam=new THREE.PerspectiveCamera(40,1,.05,250),eyeCam=new THREE.PerspectiveCamera(20,1,.05,250),topCam=new THREE.OrthographicCamera(-6.6,6.6,6.6,-6.6,.1,60);
   cam.layers.enable(1);topCam.layers.enable(1);topCam.position.set(0,30,0);topCam.up.set(0,0,-1);topCam.lookAt(0,0,0);
   const g={...POSE[0],off:[...POSE[0].off]},c={yaw:g.yaw-35,pitch:g.pitch+8,dist:4.2,x:0,y:0,z:0};
@@ -108,7 +108,7 @@ async function start(maps){
   const wide=()=>innerWidth>760;
   function size(){
     W=stage.clientWidth||1;H=stage.clientHeight||1;Hv=clear();dpr=Math.min(devicePixelRatio||1,LITE>1?1:LITE?1.5:wide()?2:1.75)*quality;
-    R3.setPixelRatio(dpr);R3.setSize(W,H,false);space.px(dpr);land.px(dpr);
+    R3.setPixelRatio(dpr);R3.setSize(W,H,false);space.px(dpr);land.px(dpr);tilt.px(dpr);
     all('.pip').forEach(p=>{p.width=p.height=LITE?SMALL:Math.round(150*Math.min(2,devicePixelRatio||1));});
   }
   let quality=1;
@@ -225,7 +225,8 @@ async function start(maps){
     else{R3.setRenderTarget(null);R3.setViewport(0,0,px,px);R3.setScissor(0,0,px,px);R3.setScissorTest(true);}
     R3.clear();
     const amb=u.uAmb.value;
-    if(ch===5&&!lunar){sunView.set(0,0,0,time,1,2.5,0,0);R3.render(sunView.scene,sunView.cam);}
+    if(ch===9){if(world==='tilt')R3.render(tilt.scene,tilt.eye);else{tilt.fit(n/2,n,n,n,n);R3.render(tilt.scene,tilt.cam);}}
+    else if(ch===5&&!lunar){sunView.set(0,0,0,time,1,2.5,0,0);R3.render(sunView.scene,sunView.cam);}
     else if(ch===4&&!sunny){sunPicture(1,2.5,0,0);R3.render(sunView.scene,sunView.cam);}
     else if(above){/* bigger bodies and no sunbeams, so it reads at this size */
       space.rays.visible=false;u.uAmb.value=.3;space.moon.scale.setScalar(1);space.earth.scale.setScalar(1.35);space.air.scale.setScalar(1.35);
@@ -255,19 +256,23 @@ async function start(maps){
     const u=space.moonM.uniforms;
     u.uFace.value=s.face*(1-clamp(s.k*2));u.uAmb.value=ch===8?.42:ch===9?.32:s.k>.5||ch===0||ch===10?.018:.075;
     space.update({...s,e:s.e*rad,turn:s.turn*rad,spin:ch===2?Hs+Math.PI:s.spin*rad,lean:s.lean*rad,slip:s.slip*rad,year:s.year*rad,ring:s.ring*(1-s.k),ray:s.ray*(1-s.k),shadow:s.shadow},time);
+    if(ch===9)tilt.update(s.lat,time);
     inset();
+    if(world==='tilt')tilt.fit((wide()?W-400:W)/2,wide()?W-440:W,Hv,W,H);
     if(s.k>.5){cam.layers.disable(1);}else cam.layers.enable(1);
     R3.clear();
     if(world==='land'){land.update(Hs,Hs-s.e*rad,s.e*rad,time,cam);R3.render(land.scene,cam);}
+    else if(world==='tilt')R3.render(tilt.scene,tilt.cam);
     else if(sunny){const half=(wide()?2.9:Math.max(2.3,1.9*Hv/W))*H/Hv;sunPicture(W/H,half,2*half/H*shift[0],-half*(H-Hv)/H);R3.render(sunView.scene,sunView.cam);}
     else R3.render(space.scene,cam);
   }
 
   /* ----- Labels ----- */
+  const TOWNS=[['London',52],['Mumbai',19],['Sydney',-34]];
   const tag=n=>{const d=document.createElement('div');d.className='tag';d.innerHTML=`<b></b>`;d.firstChild.textContent=n;$('tags').append(d);return d;};
-  const tags={sun:tag('Sun'),earth:tag('Earth'),shadow:tag('Earth’s shadow'),east:tag('East'),south:tag('South'),moonsh:tag('Moon’s shadow'),night:tag('All of this half sees it'),west:tag('West'),lsun:tag('Sun'),lmoon:tag('Moon')};
+  const tags={sun:tag('Sun'),earth:tag('Earth'),shadow:tag('Earth’s shadow'),east:tag('East'),south:tag('South'),moonsh:tag('Moon’s shadow'),same:tag('Same moon'),city:tag(''),night:tag('All of this half sees it'),west:tag('West'),lsun:tag('Sun'),lmoon:tag('Moon')};
   function put(el,x,y,z,dy,show,clampX){
-    if(show){q.set(x,y,z).project(cam);if(q.z>1)show=false;}
+    if(show){q.set(x,y,z).project(world==='tilt'?tilt.cam:cam);if(q.z>1)show=false;}
     el.style.display=show?'':'none';if(!show)return;
     let px=(q.x+1)/2*W,py=(1-q.y)/2*H+dy;const max=wide()?W-440:W-30;
     if(clampX){px=Math.max(34,px);if(px>max)show=false;}else if(px<20||px>max+10||py<50||py>Hv-24)show=false;
@@ -286,7 +291,12 @@ async function start(maps){
     put(tags.east,-5.6,0,0,4,ld);put(tags.south,0,0,-6.1,-26,ld);put(tags.west,5.6,0,0,4,ld);
     const S=land.sun.position,M=land.moon.position;
     put(tags.lsun,S.x,S.y,S.z,reach(S,.52)+6,ld&&S.y>.9);put(tags.lmoon,M.x,M.y,M.z,reach(M,.62)+6,ld&&M.y>.9);
-    const gr=$('grip');gr.hidden=!sp;
+    const on=world==='tilt',t=on&&dragged?TOWNS.find(x=>Math.abs(x[1]-s.lat)<4):null;
+    tilt.at(tilt.MX,-1.03,-3,b);put(tags.same,b.x,b.y,b.z,0,on);
+    if(t)say(tags.city.firstChild,t[0]);tilt.at(-.6*Math.cos(s.lat*rad),.72*Math.sin(s.lat*rad),1,b);put(tags.city,b.x,b.y,b.z,-10,!!t);
+    const gr=$('grip');gr.hidden=!sp&&!on;
+    if(on){q.copy(tilt.person.up.set(0,.24,0).applyQuaternion(tilt.person.quaternion)).add(tilt.person.position).project(tilt.cam);tilt.person.up.set(0,1,0);
+      const r=30;gr.style.width=gr.style.height=2*r+'px';gr.style.transform=`translate(${((q.x+1)/2*W-r).toFixed(1)}px,${((1-q.y)/2*H-r).toFixed(1)}px)`;gr.lastElementChild.hidden=dragged;}
     if(sp){const m=space.moon.position,r=Math.max(20,reach(m,s.size)*1.3);q.copy(m).project(cam);
       gr.style.width=gr.style.height=2*r+'px';gr.style.transform=`translate(${((q.x+1)/2*W-r).toFixed(1)}px,${((1-q.y)/2*H-r).toFixed(1)}px)`;gr.lastElementChild.hidden=dragged;}
   }
@@ -304,7 +314,7 @@ async function start(maps){
     const left=ch===4?sunView.visible(...cross()):1;
     const h=sec.querySelector('[data-name]');if(h)say(h,left<=.002?'Total solar eclipse':left<.985?'Partial solar eclipse':name);
     const d=sec.querySelector('[data-day]');if(d)say(d,dayText(e));
-    const p=sec.querySelector('[data-pip]');if(p)say(p,ch===2?'Seen from above':ch===5?(lunar?'What they all see':'What people on the line see'):eye?'Where the moon is':'What you see from Earth');
+    const p=sec.querySelector('[data-pip]');if(p)say(p,ch===9?(eye?'Where they’re standing':'What they see'):ch===2?'Seen from above':ch===5?(lunar?'What they all see':'What people on the line see'):eye?'Where the moon is':'What you see from Earth');
     const y=sec.querySelector('[data-eye]');if(y)say(y,eye?'Back to space':'Stand on Earth');
     if(ch===1){say($('lit1'),`${pct(e)}% of the side we see is lit`);slide($('d1'),e/360*29.5,`${dayText(e)}, ${name}`);}
     if(ch===3){
@@ -344,7 +354,8 @@ async function start(maps){
         :'The moon does spin. It turns once in the same time it takes to go around us, so the orange marker always points at Earth.');
     }
     if(ch===9){
-      const l=Math.round(s.lat),n=Math.abs(l);
+      const l=Math.round(s.lat),n=Math.abs(l),town=TOWNS.find(x=>Math.abs(x[1]-s.lat)<4);
+      say(sec.querySelector('[data-name]'),town?`From ${town[0]}`:n<4?'From the equator':`From ${n}° ${l>0?'north':'south'}`);
       say($('lat9'),n<1?'On the equator':`${n}° ${l>0?'north':'south'} of the equator`);
       slide($('d9'),-s.lat,$('lat9').textContent);
       say($('cap9'),l>35?'The crescent stands up, with its bright edge to the lower right.':l>-20?'The crescent lies on its back, like a smile.':'It has tipped the other way, with its bright edge to the lower left.');
@@ -374,7 +385,7 @@ async function start(maps){
       all('#moons button').forEach((x,i)=>x.setAttribute('aria-pressed',i===ph));
       slide($('t2'),s.t,clock(s.t));
     }
-    all('.play').forEach(x=>x.id!=='play5'&&x.id!=='play8'&&say(x,play&&play!=='spin'?'Pause':x.id==='play2'?'Play a day':(ch===11?'Play the year':'Play a month')));
+    all('.play').forEach(x=>x.id!=='play5'&&x.id!=='play8'&&say(x,play&&play!=='spin'?'Pause':x.id==='play2'?'Play a day':x.id==='play9'?'Travel':(ch===11?'Play the year':'Play a month')));
   }
   const TIPS=['Lost in the sun’s glare. Look for a thin crescent in the west after sunset in a day or two.',
     'Look west after sunset. The bright edge points toward where the sun went down.',
@@ -412,6 +423,7 @@ async function start(maps){
         if(stopAt!==null&&s.e>=stopAt){s.e=stopAt;stopAt=null;play='';}
         if(stopAt===null)s.e=mod(s.e,360);
       }
+      if(play==='walk'){s.walk+=dt*.42;s.lat=9+43*Math.cos(s.walk);}
       if(play==='day')s.t=mod(s.t+dt*1.7,24);
     }
     if(ch===11&&!glide){
@@ -439,9 +451,12 @@ async function start(maps){
 
   /* ----- Chapters ----- */
   function setEye(n){
+    if(ch===9){if(busy)return;busy=true;fade.style.opacity=1;setTimeout(()=>{eye=n;stand(n);fade.style.opacity=0;busy=false;},calm?0:450);return;}
     if(ch!==4){eye=n;also({k:n},1500);return;}
     if(busy)return;busy=true;fade.style.opacity=1;setTimeout(()=>{eye=n;sunny=!!n;fade.style.opacity=0;busy=false;},calm?0:450);
   }
+  /* North and south: the globe from outside, or the sky from where the person is */
+  function stand(n){const i=extra.findIndex(x=>x.k==='k');if(i>=0)extra.splice(i,1);s.k=n;world=n?'space':'tilt';$('horizon').hidden=!n;}
   function enter(n){
     const old=ch;ch=n;entered=Date.now();sunny=false;hold();
     all('#body>section').forEach((x,i)=>x.hidden=i!==n);$('body').scrollTop=0;
@@ -449,8 +464,8 @@ async function start(maps){
     say($('next'),n===10?'Restart':'Next');
     all('#dots button').forEach((x,i)=>x.setAttribute('aria-current',ORDER[i+1]===n));
     Object.assign(g,POSE[n],{off:[...POSE[n].off]});rate=1.7;
-    also(LOOK[n],1600);eye=n===9||n===10?1:0;also({k:eye},eye||old===9||old===10?2200:900);
-    s.all=n===7;lunar=false;photo(n===6?0:-1);$('horizon').hidden=n!==9;
+    also(LOOK[n],1600);eye=n===10?1:0;also({k:eye},eye||old===9||old===10?2200:900);
+    s.all=n===7;lunar=false;photo(n===6?0:-1);$('horizon').hidden=true;
     free=false;s.slip=near(0,s.slip);also({slip:0},600);if(n!==9)also({roll:0},700);
     try{history.replaceState(null,'','#'+HASH[n]);}catch{}
     if(n===1){to({e:near(s.e,50)},1500);play=calm?'':'month';}
@@ -461,13 +476,13 @@ async function start(maps){
     s.year=near(0,s.year);if(n!==11)also({year:0},1300);
     if(n===11){const i=extra.findIndex(x=>x.k==='year');if(i>=0)extra.splice(i,1);s.day=0;s.year=0;to({e:near(s.e,E0)},1000);play=calm?'':'year';}
     if(n===8){to({e:near(s.e,60)},1200);play=calm?'':'month';}
-    if(n===9){s.lat=52;to({e:near(s.e,52)},1500);}
+    if(n===9){stand(0);s.lat=52;s.walk=0;s.e=52;play=calm?'':'walk';}
     if(n===10){$('dn').value=0;to({e:near(s.e,today())},2200);}
     if(n===0){to({e:near(s.e,78)},1500);}
   }
   function go(n){
     if(busy||n===ch)return;
-    const next=n===2?'land':'space';
+    const next=HOME(n);
     if(next===world)return enter(n);
     busy=true;fade.style.opacity=1;if(world==='space'){rate=2.5;g.dist*=.45;g.on='zero';}else g.dist*=1.5;
     setTimeout(()=>{world=next;enter(n);
@@ -485,7 +500,7 @@ async function start(maps){
   for(const id of['d1','d3','d4'])$(id).addEventListener('input',ev=>{hold();dragged=true;s.e=mod(ev.target.value/29.5*360,360);});
   $('t2').addEventListener('input',ev=>{hold();s.t=+ev.target.value;});
   $('dn').addEventListener('input',()=>to({e:near(s.e,today())},350));
-  for(const[id,m]of[['play1','month'],['play2','day'],['play3','month'],['play4','month'],['play8','month'],['play11','year']])$(id).addEventListener('click',()=>{const was=play;hold();play=was?'':m;});
+  for(const[id,m]of[['play1','month'],['play2','day'],['play3','month'],['play4','month'],['play8','month'],['play9','walk'],['play11','year']])$(id).addEventListener('click',()=>{const was=play;hold();play=was?'':m;if(play==='walk')s.walk=Math.acos(clamp((s.lat-9)/43,-1,1));});
   all('[data-eye]').forEach(x=>x.addEventListener('click',()=>setEye(1-eye)));
   const lit=(e,r)=>{const t=e<=180?1:0,k=Math.cos(e*rad);return`M0 ${-r}A${r} ${r} 0 0 ${t} 0 ${r}A${(r*Math.abs(k)).toFixed(2)} ${r} 0 0 ${k>0?1-t:t} 0 ${-r}Z`;};
   $('moons').innerHTML=NAMES.map((n,i)=>`<button aria-label="${n}" title="${n}" data-e="${i*45}"><svg viewBox="-12 -12 24 24" aria-hidden="true"><circle r="10" fill="#45413a"/>${i?`<path d="${lit(i*45,10)}" fill="#f3ecdc"/>`:''}</svg></button>`).join('');
@@ -502,8 +517,8 @@ async function start(maps){
   $('play5').addEventListener('click',()=>{play=play==='track'?'':'track';if(play&&s.head>=1)s.head=0;});
   all('[data-free]').forEach(x=>x.addEventListener('click',()=>{free=!!+x.dataset.free;if(!free){s.slip=near(0,s.slip);also({slip:0},900);}else{const i=extra.findIndex(y=>y.k==='slip');if(i>=0)extra.splice(i,1);if(calm)s.e=mod(s.e+150,360);else play='month';}}));
   $('d11').addEventListener('input',ev=>{hold();s.day=+ev.target.value;});
-  $('d9').addEventListener('input',ev=>{const i=extra.findIndex(y=>y.k==='lat');if(i>=0)extra.splice(i,1);s.lat=-ev.target.value;});
-  all('[data-lat]').forEach(x=>x.addEventListener('click',()=>also({lat:+x.dataset.lat},1300)));
+  $('d9').addEventListener('input',ev=>{const i=extra.findIndex(y=>y.k==='lat');if(i>=0)extra.splice(i,1);hold();s.lat=-ev.target.value;});
+  all('[data-lat]').forEach(x=>x.addEventListener('click',()=>{hold();also({lat:+x.dataset.lat},1300);}));
   /* Real photos, laid over the 3D scene. -1 puts them away. */
   function photo(i){
     $('photos').hidden=i<0;if(i<0)return;
@@ -530,13 +545,16 @@ async function start(maps){
     const d=near(s.e,e)-s.e;s.e=mod(s.e+d*.55,360);
   }
   const look=(x,y)=>{g.yaw-=x*.28;g.pitch=clamp(g.pitch+y*.22,world==='land'?4:ch===5?-60:-20,86);};
+  /* Move the person to the side of the globe the finger is on */
+  function stroll(x,y){q.set(0,0,0).project(tilt.cam);const l=Math.atan2((1-q.y)/2*H-y,Math.max(1,(q.x+1)/2*W-x))/rad;const i=extra.findIndex(o=>o.k==='lat');if(i>=0)extra.splice(i,1);also({lat:clamp(l,-65,65)},180);}
   gl.addEventListener('pointerdown',ev=>{gl.setPointerCapture(ev.pointerId);const p=local(ev);pts.set(ev.pointerId,p);
     if(pts.size===2){const[a,b]=[...pts.values()];pinch=Math.hypot(a[0]-b[0],a[1]-b[1]);mode='pinch';}
-    else{mode=onMoon(...p)?'moon':'look';if(mode==='moon'){hold();dragged=true;}gl.classList.add('on');}});
+    else{mode=world==='tilt'?'walk':onMoon(...p)?'moon':'look';if(mode==='walk'){hold();dragged=true;stroll(...p);}if(mode==='moon'){hold();dragged=true;}gl.classList.add('on');}});
   gl.addEventListener('pointermove',ev=>{
-    const p=local(ev);if(!pts.has(ev.pointerId)){gl.style.cursor=onMoon(...p)?'pointer':'';return;}
+    const p=local(ev);if(!pts.has(ev.pointerId)){gl.style.cursor=world==='tilt'||onMoon(...p)?'pointer':'';return;}
     const o=pts.get(ev.pointerId);pts.set(ev.pointerId,p);
     if(mode==='moon')pull(...p);
+    if(mode==='walk')stroll(...p);
     if(mode==='look'&&s.k<.5&&!sunny){rate=9;flick=[p[0]-o[0],p[1]-o[1],ev.timeStamp];look(...flick);}
     if(mode==='pinch'&&pts.size===2){const[a,b]=[...pts.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);zoom(pinch/d);pinch=d;}
   });
@@ -560,7 +578,7 @@ async function start(maps){
   if(calm)Object.assign(c,{yaw:g.yaw,pitch:g.pitch,dist:g.dist});
   if(LITE&&!await rehearse())return;
   const hash=HASH.indexOf(location.hash.slice(1));
-  if(hash>0){if(hash===2)world='land';enter(hash);Object.assign(c,{yaw:g.yaw,pitch:g.pitch,dist:g.dist});}
+  if(hash>0){world=HOME(hash);enter(hash);Object.assign(c,{yaw:g.yaw,pitch:g.pitch,dist:g.dist});}
   requestAnimationFrame(t=>{frame(t);fade.style.opacity=0;});
 }
 run().catch(()=>fail('The 3D scene couldn’t start on this device.'));
