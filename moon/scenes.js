@@ -100,7 +100,7 @@ self.makeSpace=T=>{
   helper(sun);
 
   /* Earth, with drifting clouds and city lights */
-  const earthM=shader({uniforms:{day:u(T.earth),night:u(T.night),uT:u(0),uMoon:u(new THREE.Vector3()),uSolar:u(0),uCore:u(.1),uCrowd:u(0)},vertexShader:VERT,fragmentShader:NOISE+`uniform sampler2D day,night;uniform float uT,uSolar,uCore,uCrowd;uniform vec3 uMoon;varying vec2 vUv;varying vec3 vN,vW,vO;
+  const earthM=shader({uniforms:{day:u(T.earth),night:u(T.night),uT:u(0),uMoon:u(new THREE.Vector3()),uSolar:u(0),uCore:u(.1),uCrowd:u(0),uDusk:u(0)},vertexShader:VERT,fragmentShader:NOISE+`uniform sampler2D day,night;uniform float uT,uSolar,uCore,uCrowd,uDusk;uniform vec3 uMoon;varying vec2 vUv;varying vec3 vN,vW,vO;
    void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW),L=vec3(-1.,0.,0.),p=normalize(vO);
     vec3 c=texture2D(day,vUv).rgb;float sea=smoothstep(1.15,1.7,c.b/(c.r+.02));
     c=pow(c,vec3(.85))*1.35;c=mix(c,c*vec3(.75,1.05,1.25)+vec3(0.,.02,.05),sea);
@@ -113,7 +113,7 @@ self.makeSpace=T=>{
     vec3 d=mix(c,vec3(1.),cl)*l+vec3(1.,.85,.6)*sp*.55;
     d+=vec3(1.,.4,.15)*smoothstep(-.12,.06,g)*(1.-smoothstep(.06,.28,g))*.16;
     vec3 k=texture2D(night,vUv).rgb;k=pow(k,vec3(1.3))*vec3(1.7,1.3,.8)*(1.-cl*.7)+vec3(.012,.018,.035);
-    vec3 col=d+k*(1.-smoothstep(-.15,.1,g));
+    vec3 col=d+k*(1.-smoothstep(-.15,.1,g))+c*vec3(.2,.27,.42)*uDusk*(1.-smoothstep(-.15,.3,g));
     float f=pow(1.-max(dot(n,v),0.),3.);col+=vec3(.25,.55,1.)*f*(.08+.9*smoothstep(-.2,.5,g))*(1.-sh*uSolar);
     float rim=(smoothstep(uCore*1.2,uCore*1.35,q0)-smoothstep(uCore*1.5,uCore*1.7,q0))*step(vW.x,0.)*step(uMoon.x,0.);col+=vec3(.75,.82,1.)*rim*uSolar*.5;
     /* Everyone with the moon in their sky */
@@ -264,6 +264,60 @@ self.makeSunView=()=>{
       const a=Math.acos((d*d+1-R*R)/(2*d)),b=Math.acos((d*d+R*R-1)/(2*d*R));
       return 1-(a+R*R*b-.5*Math.sqrt((1+R-d)*(d+1-R)*(d-1+R)*(d+1+R)))/Math.PI;},
     set(x,y,vis,time,asp,half,cx,cy){const n=m.uniforms;n.uM.value.set(x,y);n.uVis.value=vis;n.uT.value=time;n.uAsp.value=asp;n.uS.value=half;n.uC.value.set(cx,cy);}};
+};
+
+/* ---------- Why the moon looks tipped ----------
+   We look the same way as a person watching the moon set, past the edge of Earth, with north up.
+   Everyone who sees it on the horizon stands on that edge, so their "up" turns with latitude and the moon stays put.
+   Drawn without perspective, because the moon is far enough away that everyone looks in the same direction. */
+self.makeTilt=(T,space)=>{
+  const S=new THREE.Scene(),D=Math.PI/180,E=52*D,LEAN=14*D,MX=-2.35,HALF=.68;
+  /* The sun is toward -x, as in space, and 52 degrees to the right of the moon */
+  const ahead=new THREE.Vector3(-Math.cos(E),0,Math.sin(E)),right=new THREE.Vector3(-Math.sin(E),0,-Math.cos(E)),up=new THREE.Vector3(0,1,0),toUs=ahead.clone().negate();
+  const page=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,up,toUs)),turn=new THREE.Quaternion(),Z=new THREE.Vector3(0,0,1);
+  const at=(x,y,z,o=new THREE.Vector3())=>o.set(0,0,0).addScaledVector(right,x).addScaledVector(up,y).addScaledVector(toUs,z);
+  const sky=stars(90,2600);sky.scale.setScalar(.06);at(-1,0,-20,sky.position);S.add(sky);
+
+  const earthM=space.earth.material.clone();earthM.uniforms.day.value=T.earth;earthM.uniforms.night.value=T.night;earthM.uniforms.uDusk.value=1;
+  const earth=new THREE.Mesh(space.earth.geometry,earthM);S.add(earth,new THREE.Mesh(space.air.geometry,space.air.material));
+
+  const moonM=moonMaterial(T);moonM.uniforms.uAmb.value=.06;moonM.uniforms.uFlat.value=.32;
+  const moon=new THREE.Mesh(new THREE.SphereGeometry(.4,64,40),moonM);at(MX,0,-3,moon.position);moon.rotation.y=E;S.add(moon);
+
+  /* The person, seen from behind */
+  const paint=c=>new THREE.MeshBasicMaterial({color:c}),person=new THREE.Group(),skin=paint(0xf0c9a0),coat=paint(0xffa500),dark=paint(0x39424f);
+  const bit=(g,m,x,y,z=0,rz=0)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.rotation.z=rz;person.add(o);};
+  bit(new THREE.CylinderGeometry(.021,.021,.14,8),dark,-.029,.07);bit(new THREE.CylinderGeometry(.021,.021,.14,8),dark,.029,.07);
+  bit(new THREE.CylinderGeometry(.045,.062,.16,12),coat,0,.21);bit(new THREE.CylinderGeometry(.016,.016,.14,8),coat,-.072,.21,0,-.28);bit(new THREE.CylinderGeometry(.016,.016,.14,8),coat,.072,.21,0,.28);
+  bit(new THREE.SphereGeometry(.056,16,12),skin,0,.345);bit(new THREE.SphereGeometry(.059,16,12),dark,0,.357,.012);
+  S.add(person);
+
+  /* What they see: a frame around the moon with the ground along its foot. It turns with the person. */
+  const frame=new THREE.Group(),line=paint(0xffa500);at(MX,0,-2,frame.position);S.add(frame);
+  const flat=(g,m,x,y,z)=>{const o=new THREE.Mesh(g,m);o.position.set(x,y,z);frame.add(o);return o;};
+  flat(new THREE.PlaneGeometry(2*HALF,2*HALF),shader({transparent:true,depthWrite:false,vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 vUv;void main(){float h=clamp((vUv.y-.11)/.89,0.,1.);gl_FragColor=vec4(mix(vec3(.62,.3,.13),vec3(.07,.1,.2),smoothstep(0.,.42,h)),.62);}`}),0,0,-2.5);
+  const W=.018;for(const[w,h,x,y]of[[2*HALF+W,W,0,HALF],[2*HALF+W,W,0,-HALF],[W,2*HALF,HALF,0],[W,2*HALF,-HALF,0]])flat(new THREE.PlaneGeometry(w,h),line,x,y,.1);
+  const land=paint(0x0c1210);flat(new THREE.PlaneGeometry(2*HALF,.22*HALF),land,0,-.89*HALF,0);
+  const rr=rng(9);for(let i=0;i<13;i++){const h=.05+rr()*.07;flat(new THREE.ConeGeometry(h*.34,h,5),land,-HALF+.06+i*(2*HALF-.12)/12,-.78*HALF+h*.42,0);}
+  /* "Up", on the frame and on the person */
+  const arrow=(o,y,k)=>{const a=new THREE.Mesh(new THREE.ConeGeometry(.055*k,.11*k,16),line),b=new THREE.Mesh(new THREE.PlaneGeometry(.018,.1),line);b.position.set(0,y+.05,.1);a.position.set(0,y+.1+.05*k,.1);o.add(b,a);};
+  arrow(frame,HALF,1);arrow(person,.44,.8);
+
+  const cam=new THREE.OrthographicCamera(-1,1,1,-1,1,120),eye=new THREE.OrthographicCamera(-HALF,HALF,HALF,-HALF,1,120);
+  at(0,0,50,cam.position);cam.quaternion.copy(page);at(MX,0,50,eye.position);
+  /* Longitude for each latitude on a walk through London, Mumbai and Sydney */
+  const lon=l=>l>=52?0:l>=19?(52-l)/33*72.9:l>=-34?72.9+(19-l)/53*78.3:151.2;
+  const west=Math.atan2(-(-right.z*Math.cos(LEAN)+toUs.z*Math.sin(LEAN)),-right.x*Math.cos(LEAN)+toUs.x*Math.sin(LEAN));
+  return{scene:S,cam,eye,person,moon,HALF,px(k){sky.material.uniforms.uPx.value=k;},at,MX,
+    update(lat,time){
+      const a=lat*D;turn.setFromAxisAngle(Z,Math.PI/2-a);
+      at(-Math.cos(a)*Math.cos(LEAN)*1.004,Math.sin(a)*1.004,Math.cos(a)*Math.sin(LEAN)*1.004,person.position);
+      person.quaternion.copy(page).multiply(turn);frame.quaternion.copy(person.quaternion);eye.quaternion.copy(person.quaternion);
+      earth.rotation.y=west-lon(lat)*D;earthM.uniforms.uT.value=sky.material.uniforms.uT.value=time;
+    },
+    /* Fit the globe and the moon into the clear part of the picture: `mid` is its middle, w and h its size, H the full height, all in pixels */
+    fit(mid,w,h,W,H){const k=Math.min(w/4.35,h/2.95),x=-1.3;cam.left=x-mid/k;cam.right=x+(W-mid)/k;cam.top=h/2/k;cam.bottom=(h/2-H)/k;cam.updateProjectionMatrix();cam.updateMatrixWorld();}};
 };
 
 /* ---------- The island ---------- */
