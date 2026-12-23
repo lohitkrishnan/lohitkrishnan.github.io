@@ -100,8 +100,8 @@ self.makeSpace=T=>{
   helper(sun);
 
   /* Earth, with drifting clouds and city lights */
-  const earthM=shader({uniforms:{day:u(T.earth),night:u(T.night),uT:u(0),uMoon:u(new THREE.Vector3()),uSolar:u(0),uCore:u(.1),uCrowd:u(0),uDusk:u(0)},vertexShader:VERT,fragmentShader:NOISE+`uniform sampler2D day,night;uniform float uT,uSolar,uCore,uCrowd,uDusk;uniform vec3 uMoon;varying vec2 vUv;varying vec3 vN,vW,vO;
-   void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW),L=vec3(-1.,0.,0.),p=normalize(vO);
+  const earthM=shader({uniforms:{day:u(T.earth),night:u(T.night),uT:u(0),uMoon:u(new THREE.Vector3()),uSolar:u(0),uCore:u(.1),uCrowd:u(0),uDusk:u(0),uSun:u(new THREE.Vector3(-1,0,0))},vertexShader:VERT,fragmentShader:NOISE+`uniform sampler2D day,night;uniform float uT,uSolar,uCore,uCrowd,uDusk;uniform vec3 uMoon,uSun;varying vec2 vUv;varying vec3 vN,vW,vO;
+   void main(){vec3 n=normalize(vN),v=normalize(cameraPosition-vW),L=uSun,p=normalize(vO);
     vec3 c=texture2D(day,vUv).rgb;float sea=smoothstep(1.15,1.7,c.b/(c.r+.02));
     c=pow(c,vec3(.85))*1.35;c=mix(c,c*vec3(.75,1.05,1.25)+vec3(0.,.02,.05),sea);
     float g=dot(n,L),l=smoothstep(-.12,.45,g);
@@ -368,6 +368,43 @@ self.makeSeasons=(T,space)=>{
     },
     /* Side-on, filling the clear part of the picture */
     fit(mid,w,h,W,H){const k=Math.min(w/4.7,h/2.9);side.left=-mid/k;side.right=(W-mid)/k;side.top=h/2/k;side.bottom=(h/2-H)/k;side.updateProjectionMatrix();side.updateMatrixWorld();}};
+};
+
+/* ---------- The ring of stars, cut into 12 months and 27 nakshatras ----------
+   Earth is in the middle, as in the sky we see. Longitude runs anticlockwise from +x, seen from the north. */
+self.makeRing=(T,space)=>{
+  const S=new THREE.Scene(),SUN=2.95,MOON=1.75,D=Math.PI/180,dir=(a,k,y=0,o=new THREE.Vector3())=>o.set(Math.cos(a*D)*k,y,-Math.sin(a*D)*k);
+  const sky=stars(90,5000);S.add(sky);
+  const m=shader({transparent:true,depthWrite:false,side:THREE.DoubleSide,uniforms:{uS:u(0),uM:u(0)},vertexShader:`varying vec2 vP;void main(){vP=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   fragmentShader:`uniform float uS,uM;varying vec2 vP;
+    float line(float d,float w){float a=fwidth(d);return 1.-smoothstep(w,w+a*1.5,abs(d));}
+    float cut(float t,float r,float n){float f=abs(fract(t*n+.5)-.5)/n*6.28318*r;float a=max(length(fwidth(vP))*.7,.002);return 1.-smoothstep(.012,.012+a,f);}
+    void main(){float r=length(vP),t=fract(atan(-vP.y,vP.x)/6.283185+1.);
+     float inner=step(3.95,r)*step(r,4.75),outer=step(4.75,r)*step(r,5.4);
+     float sunIn=step(floor(uS*12.),t*12.)*step(t*12.,floor(uS*12.)+1.),moonIn=step(floor(uM*27.),t*27.)*step(t*27.,floor(uM*27.)+1.);
+     vec4 c=vec4(.55,.6,.75,.1*(inner+outer));
+     c=mix(c,vec4(1.,.6,.05,.55),inner*sunIn);c=mix(c,vec4(.6,.76,1.,.7),outer*moonIn);
+     if(r<3.95&&r>.5){c=vec4(1.,.6,.05,.13*sunIn);c=mix(c,vec4(.6,.76,1.,.3),moonIn*(sunIn>.5?.8:1.)*step(.5,r));}
+     if(r>=3.95&&r<4.75&&moonIn>.5&&sunIn<.5)c=mix(c,vec4(.6,.76,1.,.24),.8);
+     float l=max(max(line(r-3.95,.012),line(r-4.75,.012)),line(r-5.4,.012));l=max(l,max(inner*cut(t,r,12.),outer*cut(t,r,27.)));
+     c=mix(c,vec4(.86,.84,.8,.75),l);if(r>5.45)discard;gl_FragColor=c;}`});
+  const g=new THREE.PlaneGeometry(11,11);g.rotateX(-Math.PI/2);const band=new THREE.Mesh(g,m);S.add(band);
+  const sun=space.sun.clone();sun.scale.setScalar(.27);S.add(sun);
+  const earthM=space.earth.material.clone();earthM.uniforms.day.value=T.earth;earthM.uniforms.night.value=T.night;earthM.uniforms.uDusk.value=.5;
+  const earth=new THREE.Mesh(space.earth.geometry,earthM);earth.scale.setScalar(.46);S.add(earth);
+  const moonM=moonMaterial(T);moonM.uniforms.uAmb.value=.1;moonM.uniforms.uFlat.value=.32;
+  const moon=new THREE.Mesh(new THREE.SphereGeometry(.34,64,40),moonM);S.add(moon);
+  /* The two hands of the clock */
+  const hand=(c,from,to)=>{const h=new THREE.CylinderGeometry(.02,.02,to-from,8);h.rotateZ(Math.PI/2);h.translate((from+to)/2,0,0);const o=new THREE.Mesh(h,new THREE.MeshBasicMaterial({color:c}));S.add(o);return o;};
+  const slow=hand(0xffa500,.46,4.75),fast=hand(0x9cc0ff,.46,5.4);
+  const eye=new THREE.PerspectiveCamera(40,1,.02,250);
+  return{scene:S,eye,dir,px(k){sky.material.uniforms.uPx.value=k;},only(v){for(const o of[band,sun,earth,slow,fast])o.visible=!v;moonM.uniforms.uAmb.value=v?.03:.1;},
+    update(a,b,time){
+      m.uniforms.uS.value=a/360;m.uniforms.uM.value=b/360;dir(a,SUN,0,sun.position);dir(b,MOON,0,moon.position);slow.rotation.y=a*D;fast.rotation.y=b*D;
+      dir(a,1,0,moonM.uniforms.uSun.value);earthM.uniforms.uSun.value.copy(moonM.uniforms.uSun.value);moon.rotation.y=(b+180)*D;earth.rotation.y=space.earth.rotation.y;
+      dir(b,.6,0,eye.position);eye.fov=2*Math.asin(.34/(MOON-.6))/D*1.3;eye.lookAt(moon.position);eye.updateProjectionMatrix();
+      earthM.uniforms.uT.value=sky.material.uniforms.uT.value=time;
+    }};
 };
 
 /* ---------- The island ---------- */
