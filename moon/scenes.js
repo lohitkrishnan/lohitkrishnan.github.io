@@ -397,12 +397,16 @@ self.makeRing=(T,space)=>{
   /* The two hands of the clock */
   const hand=(c,from,to)=>{const h=new THREE.CylinderGeometry(.02,.02,to-from,8);h.rotateZ(Math.PI/2);h.translate((from+to)/2,0,0);const o=new THREE.Mesh(h,new THREE.MeshBasicMaterial({color:c}));S.add(o);return o;};
   const slow=hand(0xffa500,.46,4.75),fast=hand(0x9cc0ff,.46,5.4);
+  /* Faint hands where the sun and moon were on another day */
+  const wasS=hand(0xffa500,.46,4.75),wasM=hand(0x9cc0ff,.46,5.4);for(const h of[wasS,wasM]){h.material.transparent=true;h.material.opacity=.42;h.visible=false;h.position.y=-.03;}
+  let was=null;
   const eye=new THREE.PerspectiveCamera(40,1,.02,250);
-  return{scene:S,eye,dir,px(k){sky.material.uniforms.uPx.value=k;},only(v){for(const o of[band,sun,earth,slow,fast])o.visible=!v;moonM.uniforms.uAmb.value=v?.03:.1;},
+  return{scene:S,eye,dir,px(k){sky.material.uniforms.uPx.value=k;},before(p){was=p;if(p){wasS.rotation.y=p.sun*D;wasM.rotation.y=p.moon*D;}},
+    only(v){for(const o of[band,sun,earth,slow,fast])o.visible=!v;wasS.visible=wasM.visible=!v&&!!was;moonM.uniforms.uAmb.value=v?.03:.1;},
     update(a,b,time){
       m.uniforms.uS.value=a/360;m.uniforms.uM.value=b/360;dir(a,SUN,0,sun.position);dir(b,MOON,0,moon.position);slow.rotation.y=a*D;fast.rotation.y=b*D;
       dir(a,1,0,moonM.uniforms.uSun.value);earthM.uniforms.uSun.value.copy(moonM.uniforms.uSun.value);moon.rotation.y=(b+180)*D;earth.rotation.y=space.earth.rotation.y;
-      dir(b,.6,0,eye.position);eye.fov=2*Math.asin(.34/(MOON-.6))/D*1.3;eye.lookAt(moon.position);eye.updateProjectionMatrix();
+      dir(b,MOON-9,0,eye.position);eye.fov=2*Math.asin(.34/9)/D*1.3;/* from far off, so thin crescents show */eye.lookAt(moon.position);eye.updateProjectionMatrix();
       earthM.uniforms.uT.value=sky.material.uniforms.uT.value=time;
     }};
 };
