@@ -376,7 +376,7 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
         <h2>Your naalu brings back your moon</h2>
         <p>On your naalu, the sun is back in your birth month and the moon is back in your birth star. So the moon looks nearly the same, usually within a day or so. A calendar birthday only brings back the sun.</p>
         <div class="ctl">
-          <div class="born"><label>Birth date<input type="date" id="bdate" min="1900-01-01"></label><label>Time in India<input type="time" id="btime" value="12:00"></label></div>
+          <div class="born"><label>Birth date<input type="text" id="bdate" inputmode="numeric" placeholder="dd/mm/yyyy" maxlength="10" autocomplete="off"></label><label>Time in India<input type="time" id="btime" value="12:00"></label></div>
           <div class="moons3" id="moons14" role="group" aria-label="Which moon to show" hidden><button data-moon aria-pressed="false"><canvas class="pip"></canvas><b>Born</b><i></i><small></small></button><button data-moon aria-pressed="false"><canvas class="pip"></canvas><b>Next naalu</b><i></i><small></small></button><button data-moon aria-pressed="false"><canvas class="pip"></canvas><b>Next birthday</b><i></i><small></small></button></div>
         </div>
         <p id="cap14" aria-live="polite"></p>
@@ -390,6 +390,6 @@ nav{display:flex;align-items:center;justify-content:space-between;gap:.5rem;padd
 <script src="maps.js?v=1" defer></script>
 <script src="scenes.js?v=11" defer></script>
 <script src="tracks.js?v=2" defer></script>
-<script src="app.js?v=14" defer></script>
+<script src="app.js?v=15" defer></script>
 </body>
 </html>

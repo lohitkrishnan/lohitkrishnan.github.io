@@ -477,7 +477,7 @@ async function start(maps){
     say($('nameN'),`${n===0?'Tonight':n===1?'Tomorrow':n===-1?'Yesterday':d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}: ${NAMES[ph].toLowerCase()}`);
     say($('capN'),`${pct(e)}% lit. ${TIPS[ph]}`);
     say($('dayN'),n===0?'Move the slider to see other days':`${Math.abs(n)} ${Math.abs(n)===1?'day':'days'} ${n<0?'ago':'from today'}`);
-    $('dn').setAttribute('aria-valuetext',d.toDateString());
+    $('dn').setAttribute('aria-valuetext',d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'}));
     return e;
   }
 
@@ -509,9 +509,16 @@ async function start(maps){
     return hits.filter((t,i)=>!(hits[i+1]-t<60*DAY)).find(t=>t>=first);
   }
   function show(i,ms=1500){shown=i;const p=born[i];also({rs:near(s.rs,p.sun),rm:near(s.rm,p.moon)},ms);}
+  /* A typed day/month/year as year-month-day, or '' if there is no such day */
+  function typedDate(){
+    const m=$('bdate').value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);if(!m)return'';
+    const iso=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`,t=Date.parse(iso+'T00:00:00Z');
+    return!isNaN(t)&&new Date(t).toISOString().slice(0,10)===iso?iso:'';
+  }
   function birth(){
-    const d=$('bdate').value,c=$('btime').value||'12:00',t=d?Date.parse(`${d}T${c}:00+05:30`):NaN,ok=t>=Date.UTC(1900,0,1)&&t<=Date.now();
-    $('moons14').hidden=!ok;if(!ok){born=null;say($('cap14'),d&&!isNaN(t)?'Pick a date between 1900 and today.':'Enter your birth date to see the moon you were born under.');fit();return;}
+    const d=typedDate(),c=$('btime').value||'12:00',t=d?Date.parse(`${d}T${c}:00+05:30`):NaN,ok=t>=Date.UTC(1900,0,1)&&t<=Date.now();
+    $('moons14').hidden=!ok;if(!ok){born=null;$('bdate').setAttribute('aria-invalid',!!$('bdate').value);say($('cap14'),d&&!isNaN(t)?'Enter a date between 1900 and today.':$('bdate').value?'Enter the day, then the month, then the year, such as 15/08/1947.':'Enter your birth date to see the moon you were born under.');fit();return;}
+    $('bdate').setAttribute('aria-invalid',false);
     const b=sidereal(t),[y,mo,da]=d.split('-').map(Number),[h,mi]=c.split(':').map(Number);
     let year=new Date(Date.now()+IST).getUTCFullYear(),next=0;const today0=Math.floor((Date.now()+IST)/DAY)*DAY-IST;
     do next=Date.UTC(year++,mo-1,da,h,mi)-IST;while(next<today0);
@@ -661,7 +668,19 @@ async function start(maps){
   all('[data-free]').forEach(x=>x.addEventListener('click',()=>{free=!!+x.dataset.free;if(!free){s.slip=near(0,s.slip);also({slip:0},900);}else{const i=extra.findIndex(y=>y.k==='slip');if(i>=0)extra.splice(i,1);if(calm)s.e=mod(s.e+150,360);else play='month';}}));
   $('d11').addEventListener('input',ev=>{hold();s.day=+ev.target.value;});
   for(const id of['bdate','btime'])$(id).addEventListener('change',birth);
-  $('bdate').max=new Date(Date.now()+IST).toISOString().slice(0,10);
+  /* Always day/month/year: the browser's own date field follows the phone's language instead. Slashes go in as people type. */
+  $('bdate').addEventListener('input',ev=>{
+    const x=ev.target,del=/^delete/.test(ev.inputType||'');
+    if(!del&&x.selectionStart===x.value.length){
+      const p=x.value.replace(/[^\d]+/g,'/').replace(/^\//,'').split('/'),out=[];let k=0;
+      for(let i=0;i<p.length&&k<3;i++){let v=p[i];const last=i===p.length-1;
+        while(k<2&&v.length>2){out[k++]=v.slice(0,2);v=v.slice(2);}
+        if(k<2&&!last&&v.length===1)v='0'+v;
+        if(v||last)out[k++]=k===3?v.slice(0,4):v;}
+      let s=out.join('/');if(out.length<3&&out[out.length-1].length===2)s+='/';x.value=s;
+    }
+    if(typedDate()||!x.value||born)birth();
+  });
   all('#ch14 [data-moon]').forEach((x,i)=>x.addEventListener('click',()=>show(i)));
   $('d13').addEventListener('input',ev=>{hold();s.day=+ev.target.value;});
   all('[data-feast]').forEach((x,i)=>x.addEventListener('click',()=>{hold();to({day:FEASTS[i].day},2600);}));
