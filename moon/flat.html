@@ -258,7 +258,7 @@ function player(btn,label,tick){
   return stop;
 }
 const say=(el,t)=>{if(el.textContent!==t)el.textContent=t;};
-const dayText=e=>`Day ${Math.round(mod(e,360)/360*MONTH)} of about 29½`;
+const dayText=e=>`Day ${Math.round(mod(e,360)/360*MONTH)%30} of about 29½`;
 const shortest=(a,b)=>a+mod(b-a+180,360)-180;
 
 /* ---------- 1. Half is always lit ---------- */
@@ -295,7 +295,7 @@ const shortest=(a,b)=>a+mod(b-a+180,360)-180;
     $('d1').setAttribute('aria-valuetext',`${dayText(e)}, ${NAMES[phase(e)]}`);
   }
   const stop=player($('play1'),'Play a month',ms=>{cancel();set(e+ms*.036);});
-  $('d1').addEventListener('input',ev=>{cancel();stop();set(ev.target.value/29.5*360,true);});
+  $('d1').addEventListener('input',ev=>{cancel();stop();set(Math.min(ev.target.value/29.5*360,359.9),true);});
   drag(svg,$('m1'),at,v=>{cancel();stop();set(v);},v=>{cancel();stop();cancel=tween(e,shortest(e,v),600,set);});
   set(56);
 }
@@ -325,7 +325,7 @@ const shortest=(a,b)=>a+mod(b-a+180,360)-180;
   const clock=t=>{const m=Math.round(mod(t+6,24)*4)*15,h=Math.floor(m/60)%24,mm=m%60;
     if(!mm&&h===0)return'midnight';if(!mm&&h===12)return'noon';
     return`${h%12||12}${mm?':'+String(mm).padStart(2,'0'):''} ${h<12?'am':'pm'}`;};
-  const hourish=t=>clock(Math.round(t));
+  const hourish=t=>clock(t);
   let e=90,t=9,cancel=()=>{};
   /* t is hours after 6 am. Sun and moon each cross the sky in 12 hours. */
   function draw(fromSlider){
@@ -411,7 +411,7 @@ const shortest=(a,b)=>a+mod(b-a+180,360)-180;
     $('d3').setAttribute('aria-valuetext',`${dayText(e)}, ${$('name3').textContent}`);
   }
   const move=v=>{e=mod(v,360);draw();};
-  $('d3').addEventListener('input',ev=>{cancel();e=mod(ev.target.value/29.5*360,360);draw(true);});
+  $('d3').addEventListener('input',ev=>{cancel();e=Math.min(ev.target.value/29.5*360,359.9);draw(true);});
   drag(svg,$('m3'),at,v=>{cancel();move(v);},v=>{cancel();cancel=tween(e,shortest(e,v),600,move);});
   function month(on){
     eclipse=on;$('ecl').setAttribute('aria-pressed',on);$('most').setAttribute('aria-pressed',!on);

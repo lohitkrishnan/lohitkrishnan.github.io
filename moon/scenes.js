@@ -323,12 +323,12 @@ self.makeTilt=(T,space)=>{
    As in space, the sun stays toward -x of Earth and the camera goes round instead.
    The moon's path is a tilted ring whose crossing line keeps pointing the same way among the stars. */
 self.makeSeasons=(T,space)=>{
-  const S=new THREE.Scene(),P=4.2,R=1.7,A=1,BALL=.3,D=Math.PI/180;
+  const S=new THREE.Scene(),P=4.2,R=1.7,A=1,BALL=.2,D=Math.PI/180;
   const sky=stars(90,3500);S.add(sky);
   const sun=space.sun.clone();sun.scale.setScalar(.36);sun.position.set(-P,0,0);S.add(sun);
   const earth=new THREE.Mesh(space.earth.geometry,space.earth.material),air=new THREE.Mesh(space.air.geometry,space.air.material);earth.scale.setScalar(BALL);air.scale.setScalar(BALL);S.add(earth,air);
   const moonM=moonMaterial(T);moonM.uniforms.uAmb.value=.16;moonM.uniforms.uEarth.value=BALL;moonM.uniforms.uShadow.value=1;
-  const moon=new THREE.Mesh(new THREE.SphereGeometry(.14,48,32),moonM);S.add(moon);
+  const moon=new THREE.Mesh(new THREE.SphereGeometry(.09,48,32),moonM);S.add(moon);
   const see=(c,o)=>new THREE.MeshBasicMaterial({color:c,transparent:true,opacity:o,side:THREE.DoubleSide,depthWrite:false});
   /* Earth's path, and the flat sheet it lies in */
   const path=new THREE.Mesh(new THREE.TorusGeometry(P,.014,6,200),see(0xcfc6b8,.5));path.rotation.x=Math.PI/2;path.position.x=-P;S.add(path);
@@ -347,14 +347,15 @@ self.makeSeasons=(T,space)=>{
   const ghosts=[...Array(5)].map((_,i)=>{const g=new THREE.Group(),m=loopM(),b=see(0xffa500,.3);g.add(new THREE.Mesh(loop,m),new THREE.Mesh(bar,b));S.add(g);return{g,m,b,a:(i+1)*60*D};});
   /* Shadows: Earth's, and the moon's when it is on the sun's side */
   const shade=(r0,r1,len)=>{const g=new THREE.CylinderGeometry(r1,r0,len,40,1,true);g.rotateZ(-Math.PI/2);g.translate(len/2,0,0);const o=new THREE.Mesh(g,see(0x7f93ff,.26));S.add(o);return o;};
-  const dark=shade(BALL,BALL*.8,2.5),thin=shade(.13,.04,1.95);
+  const dark=shade(BALL,BALL*.8,2.5),thin=shade(.085,.03,1.95);
   const side=new THREE.OrthographicCamera(-2.6,2.6,2.6,-2.6,.1,60);side.position.set(0,0,30);
   const far=new THREE.PerspectiveCamera(40,1,.05,250);
   return{scene:S,side,far,/* the side view shows only this month's path */only(v){for(const h of ghosts)h.g.visible=!v;path.visible=!v;},px(k){sky.material.uniforms.uPx.value=k;},
-    /* e and turn as in space, both in radians; hit is 0 to 1 while an eclipse is on */
-    update(e,turn,year,hit,time){
+    /* e and turn as in space, both in radians; hit is 0 to 1 while an eclipse is on; red is how much a moon in the shadow darkens.
+       The drawn tilt is steeper than life, so without it a near miss could turn red. */
+    update(e,turn,year,hit,red,time){
       moon.position.set(-R*Math.cos(e),A*Math.cos(e-turn),R*Math.sin(e));moon.rotation.y=e;orbit.rotation.y=turn;sky.rotation.y=-year;
-      earth.rotation.y=space.earth.rotation.y;moonM.uniforms.uShadow.value=1;
+      earth.rotation.y=space.earth.rotation.y;moonM.uniforms.uShadow.value=red;
       for(const h of ghosts){h.g.position.set(-P+P*Math.cos(h.a),0,-P*Math.sin(h.a));h.g.rotation.y=turn;h.m.uniforms.uO.value=.3;}
       /* How squarely the crossing line points at the sun */
       const line=Math.abs(Math.sin(turn));barM.opacity=.35+.65*Math.max(0,(line-.9)/.1);

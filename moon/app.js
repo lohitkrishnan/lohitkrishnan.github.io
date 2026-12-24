@@ -9,7 +9,7 @@ const say=(el,t)=>{if(el.textContent!==t)el.textContent=t;};
 const NAMES=['New moon','Waxing crescent','First quarter','Waxing gibbous','Full moon','Waning gibbous','Last quarter','Waning crescent'];
 const phase=e=>{e=mod(e,360);const q=Math.round(e/90);return Math.abs(e-q*90)<6.5?(q%4)*2:Math.floor(e/90)*2+1;};
 const pct=e=>Math.round((1-Math.cos(e*rad))/2*100);
-const dayText=e=>`Day ${Math.round(mod(e,360)/360*MONTH)} of about 29½`;
+const dayText=e=>`Day ${Math.round(mod(e,360)/360*MONTH)%30} of about 29½`;
 /* Every new and full moon between two moments, and whether it brings an eclipse. From Meeus, Astronomical Algorithms, chapter 54.
    Agrees with NASA's tables for 2021 to 2030. */
 function lineups(from,to){
@@ -300,7 +300,7 @@ async function start(maps){
     if(ch===9)tilt.update(s.lat,time);
         const turnRing=()=>{const p=overhead();band.update(p.sun,p.moon,time);band.before(ch===14&&born&&shown?born[0]:null);band.only(false);};
     if(world==='ring')turnRing();
-    if(ch===12)seasons.update(mod(s.e,360)*rad,lean(T0+s.day*864e5)*rad,s.year*rad,hit(),time);
+    if(ch===12)seasons.update(mod(s.e,360)*rad,lean(T0+s.day*864e5)*rad,s.year*rad,hit(),{'Total lunar eclipse':1,'Partial lunar eclipse':1,'Faint lunar eclipse':.12}[close().kind]||0,time);
     inset();
     if(ch===14)turnRing();
     if(world==='tilt')tilt.fit((wide()?W-400:W)/2,wide()?W-440:W,Hv,W,H);
@@ -342,8 +342,8 @@ async function start(maps){
     put(tags.lsun,S.x,S.y,S.z,reach(S,.52)+6,ld&&S.y>.9);put(tags.lmoon,M.x,M.y,M.z,reach(M,.62)+6,ld&&M.y>.9);
     put(tags.side,-2.3,0,0,-26,world==='seasons'&&!!eye,true);
     if(world==='seasons'){const o=eye?1:0;
-      put(tags.earth,0,o?-.34:0,0,o?4:reach(v.set(0,0,0),.3)+4,true);put(tags.sun,-4.2,0,0,reach(v.set(-4.2,0,0),.65)+3,!o,true);
-      put(tags.shadow,1.35,-.3,0,4,!!o);}
+      put(tags.earth,0,o?-.24:0,0,o?4:reach(v.set(0,0,0),.2)+4,true);put(tags.sun,-4.2,0,0,reach(v.set(-4.2,0,0),.65)+3,!o,true);
+      put(tags.shadow,1.35,-.21,0,4,!!o);}
     {const o=world==='ring',p=o?overhead():null,i=o?Math.floor(p.sun/30):-1;
       masam.forEach((x,j)=>{if(o){band.dir(j*30+15,4.35,0,b);x.classList.toggle('now',i===j);}put(x,b.x,b.y,b.z,-9,o);});
       if(o){const j=Math.floor(p.moon*27/360);say(naal.firstChild,NAAL[j]);const a=(j+.5)*360/27;band.dir(a,Math.sin(a*rad)<-.3?5.08:5.85,0,b);}
@@ -415,7 +415,7 @@ async function start(maps){
       const x=close(),near=Math.abs(x.t-now12())<1.7*864e5,up=Math.abs(Math.sin(lean(now12())*rad))>.95;
       say($('date12'),new Date(now12()).toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric'}));
       say(sec.querySelector('[data-name]'),near?x.kind||(x.full?'Full moon, no eclipse':'New moon, no eclipse'):up?'Eclipse season':'No eclipse possible');
-      say($('cap12'),near?(x.kind?(x.full?'The moon goes through Earth’s shadow.':'The moon’s shadow lands on Earth.')
+      say($('cap12'),near?(x.kind?({'Faint lunar eclipse':'The moon only crosses the pale outer part of Earth’s shadow, so it hardly dims.','Partial lunar eclipse':'Part of the moon goes through Earth’s dark shadow.','Partial solar eclipse':'Only the pale outer part of the moon’s shadow touches Earth.'}[x.kind]||(x.full?'The moon goes through Earth’s shadow.':'The moon’s shadow lands on Earth.'))
           :x.full?`The moon passes ${x.north?'above':'below'} Earth’s shadow.`:`The moon’s shadow passes ${x.north?'above':'below'} Earth.`)
         :up?'The orange line points at the sun, so the next new or full moon can line up.':'The orange line points away from the sun.');
       slide($('d12'),s.day,`${$('date12').textContent}, ${sec.querySelector('[data-name]').textContent}`);
@@ -451,7 +451,7 @@ async function start(maps){
       say($('time2'),`It’s ${clock(s.t)}`);
       say($('cap2'),ph===0?(up>.02?'It’s up beside the sun, but its unlit side faces us, so you can’t see it.':'It has set along with the sun.')
         :Math.abs(up)<.07?(Math.sin(Hm*rad)<0?(full?'It’s rising in the east just as the sun sets in the west.':'It’s just rising, in the east.'):(full?'It’s setting in the west just as the sun comes up.':'It’s just setting, in the west.'))
-        :up<0?`It’s below the horizon. It rises around ${clock(Math.round(rise))}.`
+        :up<0?`It’s below the horizon. It rises around ${clock(rise)}.`
         :sun<.02?'It’s up, and the sky is dark.'
         :ph===1||ph===7?'It’s up in daylight, though a thin crescent near the sun is hard to spot.':'It’s up in broad daylight.');
       const sh=Math.round(rise<=12?12-rise:rise-12);
@@ -473,7 +473,7 @@ async function start(maps){
     'It rises around midnight. Look for it in the morning sky, in daylight.',
     'Look east before dawn. The bright edge points toward where the sun will come up.'];
   function today(){
-    const n=+$('dn').value,d=new Date(Date.now()+n*864e5),e=elongation(+d),ph=phase(e);
+    const n=+$('dn').value,d=new Date(new Date(Date.now()+n*864e5).setHours(21,0,0,0)),e=elongation(+d),ph=phase(e);
     say($('nameN'),`${n===0?'Tonight':n===1?'Tomorrow':n===-1?'Yesterday':d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})}: ${NAMES[ph].toLowerCase()}`);
     say($('capN'),`${pct(e)}% lit. ${TIPS[ph]}`);
     say($('dayN'),n===0?'Move the slider to see other days':`${Math.abs(n)} ${Math.abs(n)===1?'day':'days'} ${n<0?'ago':'from today'}`);
@@ -490,7 +490,7 @@ async function start(maps){
   const FEASTS=(()=>{
     const today0=Math.floor((T0+5.5*36e5)/864e5)*864e5-5.5*36e5,dawn=today0+6*36e5+20*6e4,/* 6:20 am in India */L=[[],[],[]];let old=-1;
     for(let i=-40;i<=400;i++){const t=dawn+i*864e5,p=sidereal(t),z=Math.floor(p.sun/30),n=Math.floor(p.moon*27/360);
-      if(old===11&&z===0)L[0].push(t);if(z===4&&n===21)L[1].push(t);if(z===8&&n===5)L[2].push(t);old=z;}
+      if(old===11&&z===0)L[0].push(t);for(const[j,m,k]of[[1,4,21],[2,8,5]])if(z===m&&(n===k||n===k-1&&Math.floor(sidereal(t+864e5).moon*27/360)===k+1))L[j].push(t);/* or the star comes and goes between two sunrises */old=z;}
     return L.map((l,i)=>({day:Math.max(0,((l.filter((t,j)=>!(l[j+1]-t<60*864e5)).find(t=>t>=today0)||T0)-T0)/864e5),say:['Vishu: the sun has just entered Medam. The moon can be anywhere.',
       'Onam: the sun is in Chingam and the moon is in Thiruvonam, both at once.','Thiruvathira: the sun is in Dhanu and the moon is in Thiruvathira, almost opposite, so the moon is near full.'][i]}));
   })();
@@ -529,7 +529,7 @@ async function start(maps){
   {const L=YEAR.filter(x=>x.t>=T0&&x.t<=T0+365*864e5),n=L.filter(x=>x.kind).length;
    $('marks').innerHTML=L.map(x=>`<i${x.kind?' class="on"':''} style="left:${((x.t-T0)/864e5/3.65).toFixed(2)}%"></i>`).join('');
    say($('count12'),`${L.length} new and full moons in the next year. ${n} bring an eclipse somewhere, shown in orange.`);}
-  const turns=d=>{const n=E0+d*360/MONTH,k=near(n,elongation(T0+d*864e5));return Math.max(0,Math.floor((k-180)/360)-Math.floor((E0-180)/360));};
+  const turns=d=>{const n=E0+d*360/MONTH,k=near(n,elongation(T0+d*864e5));return Math.max(0,Math.floor((k-180)/360)-Math.floor((E0-180)/360))+(E0>=180&&phase(E0)===4?1:0);};/* a full moon in progress at the start counts */
 
   /* ----- Moving the moon and the clock ----- */
   const to=(goal,ms=900)=>{glide=calm||!ms?null:{from:{},goal,t:0,ms};if(!glide)Object.assign(s,goal);else for(const k in goal)glide.from[k]=s[k];};
@@ -574,7 +574,7 @@ async function start(maps){
     lastE=s.e;if(ch===9)s.roll=90-s.lat;
     if(ch===5&&!lunar){
       /* Turn Earth to the real season and hour, then let the shadow run along its track */
-      const t=space.tracks[s.track],spin=180+(t.t0+(t.t1-t.t0)*(calm&&play!=='track'?.5:s.head)-12)*15,f=calm?1:1-Math.exp(-dt*3.2),off=near(s.spin,spin)-s.spin;
+      const t=space.tracks[s.track],spin=180+(t.t0+(t.t1-t.t0)*(calm&&play!=='track'?.5:s.head)-12+t.eot/60)*15,f=calm?1:1-Math.exp(-dt*3.2),off=near(s.spin,spin)-s.spin;
       /* Look from the north or south, whichever shows this track best */
       if(faced!==s.track){faced=s.track;const l=t.line[t.line.length>>1][1]-t.sunLat;g.pitch=Math.max(-42,Math.min(42,l*.75));}
       s.spin+=off*f;s.lean+=(t.sunLat-s.lean)*f;
@@ -640,7 +640,7 @@ async function start(maps){
   $('next').addEventListener('click',()=>turn(1));$('back').addEventListener('click',()=>turn(-1));
 
   /* ----- Controls ----- */
-  for(const id of['d1','d3','d4'])$(id).addEventListener('input',ev=>{hold();dragged=true;s.e=mod(ev.target.value/29.5*360,360);});
+  for(const id of['d1','d3','d4'])$(id).addEventListener('input',ev=>{hold();dragged=true;s.e=Math.min(ev.target.value/29.5*360,359.9);});
   $('t2').addEventListener('input',ev=>{hold();s.t=+ev.target.value;});
   $('dn').addEventListener('input',()=>to({e:near(s.e,today())},350));
   for(const[id,m]of[['play1','month'],['play2','day'],['play3','month'],['play4','month'],['play8','month'],['play9','walk'],['play11','year'],['play12','seasons'],['play13','ring']])$(id).addEventListener('click',()=>{const was=play;hold();play=was?'':m;if(play==='walk')s.walk=Math.acos(clamp((s.lat-9)/43,-1,1));});
@@ -693,7 +693,7 @@ async function start(maps){
     for(let i=0;i<360;i++){space.at(i*rad,s.turn*rad,s.tilt,q).project(cam);const d=((q.x+1)/2*W-x)**2+((1-q.y)/2*H-y)**2;if(d<best){best=d;e=i;}}
     const d=near(s.e,e)-s.e;s.e=mod(s.e+d*.55,360);
   }
-  const look=(x,y)=>{g.yaw-=x*.28;g.pitch=clamp(g.pitch+y*.22,world==='land'?4:ch===5?-60:-20,86);};
+  const look=(x,y)=>{g.yaw-=x*.28;if(world==='land')g.yaw=clamp(g.yaw,-75,75);/* from behind the sky, the moon would be upside down */g.pitch=clamp(g.pitch+y*.22,world==='land'?4:ch===5?-60:-20,86);};
   /* Move the person to the side of the globe the finger is on */
   function stroll(x,y){q.set(0,0,0).project(tilt.cam);const l=Math.atan2((1-q.y)/2*H-y,Math.max(1,(q.x+1)/2*W-x))/rad;const i=extra.findIndex(o=>o.k==='lat');if(i>=0)extra.splice(i,1);also({lat:clamp(l,-65,65)},180);}
   gl.addEventListener('pointerdown',ev=>{gl.setPointerCapture(ev.pointerId);const p=local(ev);pts.set(ev.pointerId,p);
