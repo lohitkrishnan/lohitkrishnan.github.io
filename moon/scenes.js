@@ -171,18 +171,17 @@ self.makeSpace=T=>{
   const yearM=new THREE.MeshBasicMaterial({color:0xcfc6b8,transparent:true,opacity:0,depthWrite:false});
   const yearRing=helper(new THREE.Mesh(new THREE.TorusGeometry(9,.022,8,240),yearM));yearRing.rotation.x=Math.PI/2;yearRing.position.x=-9;
 
-  /* Sunlight as streaks that stop at whatever they hit */
-  const N=1500,r=rng(5),sp=[],sa=[];
-  for(let i=0;i<N;i++){const near=i<N*.55,q=near?Math.sqrt(r())*1.9:Math.sqrt(r())*7.5,t=r()*6.283,ph=r();for(const k of[0,1]){sp.push(ph,q*Math.sin(t),q*Math.cos(t));sa.push(k);}}
-  const sg=new THREE.BufferGeometry();sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));sg.setAttribute('k',new THREE.Float32BufferAttribute(sa,1));
-  const rayM=shader({uniforms:{uT:u(0),uO:u(1),uMoon:u(new THREE.Vector4())},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
-   vertexShader:`attribute float k;uniform float uT;uniform vec4 uMoon;varying float vA;void main(){float x=-8.6+23.6*fract(position.x+uT*.06);vec3 p=vec3(x+k*.42,position.yz);
-    float a=smoothstep(-8.6,-6.6,x)*(1.-smoothstep(9.,15.,x));float q=length(p.yz);
-    if(q<1.-.03*max(x,0.)&&x+.42>-sqrt(max(1.-q*q,0.)))a=0.;
-    if(length(p.yz-uMoon.yz)<uMoon.w&&x+.42>uMoon.x)a=0.;
-    vA=a*k;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-   fragmentShader:`uniform float uO;varying float vA;void main(){gl_FragColor=vec4(1.,.72,.3,vA*uO);}`});
-  const rays=helper(new THREE.LineSegments(sg,rayM));rays.frustumCulled=false;
+  /* Sunlight: a still glow lying in the plane of Earth's path, and three arrows just off the sun for its direction */
+  const rays=new THREE.Group();
+  const lightG=new THREE.PlaneGeometry(26,20);lightG.rotateX(-Math.PI/2);lightG.translate(4,0,0);
+  const lightM=shader({uniforms:{uO:u(0)},transparent:true,depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,vertexShader:VERT,
+   fragmentShader:`uniform float uO;varying vec3 vW;void main(){float x=vW.x+9.,z=vW.z/(3.+x*.16);float a=smoothstep(0.,2.5,x)*exp(-x*x*.012)*exp(-z*z);
+    a+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)*.012*a;gl_FragColor=vec4(1.,.62,.22,a*.34*uO);}`});
+  const arrowM=new THREE.MeshBasicMaterial({color:0xffc766,transparent:true,opacity:0,depthWrite:false});
+  const shaft=new THREE.CylinderGeometry(.028,.028,1,8),tip=new THREE.ConeGeometry(.11,.3,16);
+  for(const g of[shaft,tip])g.rotateZ(-Math.PI/2);shaft.translate(-6.55,0,0);tip.translate(-5.9,0,0);
+  rays.add(new THREE.Mesh(lightG,lightM));for(const z of[-1.5,0,1.5])for(const g of[shaft,tip]){const o=new THREE.Mesh(g,arrowM);o.position.z=z;rays.add(o);}
+  helper(rays);
 
   /* Earth's shadow */
   const cg=new THREE.CylinderGeometry(.52,1,16,64,1,true);cg.rotateZ(-Math.PI/2);cg.translate(8,0,0);
@@ -212,9 +211,9 @@ self.makeSpace=T=>{
       /* The model always keeps the sun on one side. For a year, the camera and the stars go round instead, which looks the same. */
       yearM.opacity=.4*s.orb;yearRing.visible=s.orb>.01;sky.rotation.y=-s.year;moon.scale.setScalar(s.size);
       moon.rotation.y=s.e+s.slip;flag.visible=s.flag>.01;flag.scale.setScalar(Math.max(.01,s.flag));earth.rotation.y=s.spin;earth.rotation.z=s.lean;
-      sky.material.uniforms.uT.value=sunM.uniforms.uT.value=earthM.uniforms.uT.value=rayM.uniforms.uT.value=time;
+      sky.material.uniforms.uT.value=sunM.uniforms.uT.value=earthM.uniforms.uT.value=time;
       ringM.uniforms.uTurn.value=s.turn;ringM.uniforms.uE.value=s.e;ringM.uniforms.uTilt.value=TILT*s.tilt;ringM.uniforms.uO.value=s.ring;ring.visible=s.ring>.01;sun.children[1].material.opacity=s.ring*(1-.35*s.solar);sun.children[2].material.opacity=s.ring*(1-.75*s.solar);
-      rayM.uniforms.uO.value=s.ray;rayM.uniforms.uMoon.value.set(moon.position.x,moon.position.y,moon.position.z,s.size);rays.visible=s.ray>.01;
+      lightM.uniforms.uO.value=s.ray;arrowM.opacity=s.ray;rays.visible=s.ray>.01;
       coneM.uniforms.uO.value=s.shadow;cone.visible=s.shadow>.01;moonM.uniforms.uShadow.value=s.shadow;
       earthM.uniforms.uSolar.value=s.solar;earthM.uniforms.uMoon.value.copy(moon.position);
       earthM.uniforms.uCrowd.value=s.crowd;earthM.uniforms.uCore.value=.1-.055*s.globe;

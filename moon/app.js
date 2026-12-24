@@ -318,7 +318,7 @@ async function start(maps){
   const TOWNS=[['London',52],['Mumbai',19],['Sydney',-34]];
   const tag=n=>{const d=document.createElement('div');d.className='tag';d.style.display='none';d.innerHTML=`<b></b>`;d.firstChild.textContent=n;$('tags').append(d);return d;};
   const masam=MASAM.map(tag),naal=tag('');masam.forEach(x=>x.classList.add('masam'));naal.classList.add('naal');
-  const tags={sun:tag('Sun'),earth:tag('Earth'),shadow:tag('Earth’s shadow'),east:tag('East'),south:tag('South'),moonsh:tag('Moon’s shadow'),same:tag('Same moon'),side:tag('← Sun'),city:tag(''),night:tag('All of this half sees it'),west:tag('West'),lsun:tag('Sun'),lmoon:tag('Moon')};
+  const tags={sun:tag('Sun'),light:tag('Sunlight'),earth:tag('Earth'),shadow:tag('Earth’s shadow'),east:tag('East'),south:tag('South'),moonsh:tag('Moon’s shadow'),same:tag('Same moon'),side:tag('← Sun'),city:tag(''),night:tag('All of this half sees it'),west:tag('West'),lsun:tag('Sun'),lmoon:tag('Moon')};
   function put(el,x,y,z,dy,show,clampX){
     if(show){q.set(x,y,z).project(world==='tilt'?tilt.cam:world==='seasons'&&eye?seasons.side:cam);if(q.z>1)show=false;}
     el.style.display=show?'':'none';if(!show)return;
@@ -330,6 +330,7 @@ async function start(maps){
   function labels(){
     const sp=world==='space'&&(ch===1||ch===3||ch===4)&&s.k<.3&&!sunny,ld=world==='land';
     put(tags.sun,-9,0,0,reach(v.set(-9,0,0),1.8)+4,sp,true);
+    if(ch===4)put(tags.light,-6.2,0,1.5,14,sp&&s.ray>.3);else put(tags.light,wide()?-6.3:-5.7,0,-1.5,-26,sp&&s.ray>.3);
     put(tags.earth,0,0,0,reach(v.set(0,0,0),1)+6,sp);
     put(tags.shadow,wide()?3.2:5,-.9,0,12,sp&&ch===3);
     put(tags.night,0,1.12,0,-22,world==='space'&&ch===5&&lunar&&s.crowd>.8);
